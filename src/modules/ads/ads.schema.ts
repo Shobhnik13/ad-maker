@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const generateAdsSchema = z.object({
   analysisId: z.string().min(1, 'analysisId is required'),
   formats: z
-    .array(z.enum(['SINGLE_IMAGE', 'VIDEO', 'CAROUSEL']))
+    .array(z.enum(['SINGLE_IMAGE', 'VIDEO']))
     .optional()
     .default(['SINGLE_IMAGE', 'VIDEO']),
   imageOptions: z

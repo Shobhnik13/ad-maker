@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import path from 'path';
 import { config } from './config/index';
 import { requestId } from './middleware/requestId';
 import { requestLogger } from './middleware/requestLogger';
@@ -36,6 +37,8 @@ export function createApp(): express.Application {
 
   app.use(express.json({ limit: '10kb' }));
   app.use(globalRateLimiter);
+
+  app.use('/images', express.static(path.join(process.cwd(), 'public', 'images')));
 
   app.get('/health', (_req, res) => {
     res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } });

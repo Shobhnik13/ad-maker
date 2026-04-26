@@ -1,50 +1,52 @@
 import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
-import { falImageService } from '../../services/fal/fal.image.service';
+import { openaiImageService } from '../../services/openai/openai.image.service';
 import { cacheService } from '../../services/cache/cache.service';
+import { geminiService } from '../../services/gemini/gemini.service';
 import { logger } from '../../config/logger';
-import { imagePromptFromAdCopy } from '../../services/gemini/gemini.prompts';
+import { config } from '../../config/index';
 import type { ImageGenerationJobData } from '../../types/jobs';
 import type { Job } from 'bullmq';
 
-const IMAGE_POLL_DELAY = 10_000;
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> {
   const { adId, adCopy } = job.data;
 
-  if (!job.data.falRequestId) {
-    logger.info('Submitting FLUX image job', { adId });
+  logger.info('Starting image generation job', { adId, mock: config.mockGeneration });
+  await cacheService.hset(`ad:${adId}`, 'imageStatus', 'PROCESSING');
 
-    await cacheService.hset(`ad:${adId}`, 'imageStatus', 'PROCESSING');
-
-    const headline = adCopy.headlines[0] ?? adCopy.format;
-    const description = adCopy.descriptions[0] ?? '';
-    const prompt = imagePromptFromAdCopy('Advertisement', headline, description, 'professional');
-
-    const falRequestId = await falImageService.submitImageJob(prompt, job.data.imageOptions);
-
-    await job.updateData({ ...job.data, falRequestId });
-    await job.moveToDelayed(Date.now() + IMAGE_POLL_DELAY, job.token);
+  if (config.mockGeneration) {
+    await sleep(2_000);
+    const fakeUrl = `https://picsum.photos/seed/${adId}/1024/1024`;
+    await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+    await cacheService.hset(`ad:${adId}`, 'imageUrl', fakeUrl);
+    await cacheService.hset(`ad:${adId}`, 'imageUrls', JSON.stringify([fakeUrl]));
+    await cacheService.hset(`ad:${adId}`, 'imageSeed', '0');
+    await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', fakeUrl);
+    const videoStatus = await cacheService.hget(`ad:${adId}`, 'videoStatus');
+    const done = videoStatus === 'COMPLETED' || videoStatus === 'SKIPPED' || videoStatus === 'FAILED';
+    await cacheService.hset(`ad:${adId}`, 'status', done ? 'COMPLETED' : 'IMAGE_READY');
+    logger.info('Mock image completed', { adId, fakeUrl });
     return;
   }
 
-  const status = await falImageService.pollJobStatus(job.data.falRequestId);
-  logger.info('FLUX job status', { adId, falRequestId: job.data.falRequestId, status });
+  const headline = adCopy.headlines[0] ?? adCopy.format;
+  const description = adCopy.descriptions[0] ?? '';
+  const brandContext = job.data.brandContext;
+  const prompt = brandContext
+    ? await geminiService.generateImagePrompt(brandContext, { headline, description })
+    : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
 
-  if (status === 'IN_QUEUE' || status === 'IN_PROGRESS') {
-    await job.moveToDelayed(Date.now() + IMAGE_POLL_DELAY, job.token);
-    return;
-  }
-
-  if (status === 'FAILED') {
-    await cacheService.hset(`ad:${adId}`, 'imageStatus', 'FAILED');
-    await cacheService.hset(`ad:${adId}`, 'status', 'FAILED');
-    throw new Error(`FLUX job ${job.data.falRequestId} failed`);
-  }
-
-  const result = await falImageService.getJobResult(job.data.falRequestId);
+  const result = await openaiImageService.generateImage(prompt, {
+    numImages: job.data.imageOptions.numImages ?? 1,
+  });
 
   const primaryImageUrl = result.imageUrls[0] ?? '';
+  logger.info('Image generation completed', { adId, imageUrl: primaryImageUrl, totalImages: result.imageUrls.length });
+
   await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
   await cacheService.hset(`ad:${adId}`, 'imageUrl', primaryImageUrl);
   await cacheService.hset(`ad:${adId}`, 'imageUrls', JSON.stringify(result.imageUrls));
@@ -52,13 +54,11 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
   await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryImageUrl);
 
   const videoStatus = await cacheService.hget(`ad:${adId}`, 'videoStatus');
-  if (videoStatus === 'COMPLETED') {
+  if (videoStatus === 'COMPLETED' || videoStatus === 'SKIPPED' || videoStatus === 'FAILED') {
     await cacheService.hset(`ad:${adId}`, 'status', 'COMPLETED');
   } else {
     await cacheService.hset(`ad:${adId}`, 'status', 'IMAGE_READY');
   }
-
-  logger.info('FLUX image generation completed', { adId, imageUrl: primaryImageUrl });
 }
 
 export function startImageWorker(): Worker<ImageGenerationJobData> {
@@ -68,6 +68,8 @@ export function startImageWorker(): Worker<ImageGenerationJobData> {
     {
       connection: redisConnection,
       concurrency: 5,
+      lockDuration: 300_000,
+      lockRenewTime: 10_000,
     }
   );
 

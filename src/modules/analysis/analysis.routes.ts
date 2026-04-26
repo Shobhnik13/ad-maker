@@ -10,3 +10,4 @@ router.post('/', validate(createAnalysisSchema), asyncHandler((req, res) => anal
 router.get('/:id', asyncHandler((req, res) => analysisController.getById(req, res)));
 
 export default router;
+       

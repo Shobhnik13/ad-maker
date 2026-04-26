@@ -1,4 +1,4 @@
-export type AdFormat = 'SINGLE_IMAGE' | 'VIDEO' | 'CAROUSEL';
+export type AdFormat = 'SINGLE_IMAGE' | 'VIDEO';
 
 export type CallToAction =
   | 'SHOP_NOW'

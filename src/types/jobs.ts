@@ -1,9 +1,21 @@
 import type { AdCopy, MetaTargeting } from './models';
 
+export interface BrandContext {
+  name: string;
+  tagline: string | null;
+  tone: string;
+  primaryColor: string | null;
+  usps: string[];
+  keywords: string[];
+  primaryProduct: string | null;
+  audience: string;
+}
+
 export interface ImageGenerationJobData {
   adId: string;
   analysisId: string;
   adCopy: AdCopy;
+  brandContext: BrandContext;
   falRequestId?: string;
   imageOptions: {
     width: number;
@@ -17,6 +29,7 @@ export interface VideoGenerationJobData {
   adId: string;
   analysisId: string;
   adCopy: AdCopy;
+  brandContext: BrandContext;
   falRequestId?: string;
   sourceImageUrl?: string;
   videoOptions: {

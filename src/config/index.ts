@@ -24,14 +24,23 @@ export const config = {
 
   gemini: {
     apiKey: requireEnv('GEMINI_API_KEY'),
-    model: optionalEnv('GEMINI_MODEL', 'gemini-2.5-flash-lite'),
+    model: optionalEnv('GEMINI_MODEL', 'gemini-2.5-flash'),
+  },
+
+  mockGeneration: optionalEnv('MOCK_GENERATION', 'false') === 'true',
+
+  openai: {
+    apiKey: requireEnv('OPENAI_API_KEY'),
+    imageModel: optionalEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
+    imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'medium'),
   },
 
   fal: {
     key: requireEnv('FAL_KEY'),
-    fluxModel: optionalEnv('FAL_FLUX_MODEL', 'fal-ai/flux/dev'),
-    seedanceTextModel: optionalEnv('FAL_SEEDANCE_TEXT_MODEL', 'bytedance/seedance-2.0/text-to-video'),
-    seedanceImageModel: optionalEnv('FAL_SEEDANCE_IMAGE_MODEL', 'bytedance/seedance-2.0/image-to-video'),
+    fluxModel: optionalEnv('FAL_FLUX_MODEL', 'fal-ai/flux-2').trim(),
+    seedanceTextModel: optionalEnv('FAL_SEEDANCE_TEXT_MODEL', 'bytedance/seedance-2.0/text-to-video').trim(),
+    seedanceImageModel: optionalEnv('FAL_SEEDANCE_IMAGE_MODEL', 'bytedance/seedance-2.0/fast/image-to-video').trim(),
+    imageCount: parseInt(optionalEnv('FAL_IMAGE_COUNT', '1'), 10),
   },
 
   meta: {
@@ -49,7 +58,7 @@ export const config = {
   },
 
   cors: {
-    allowedOrigins: optionalEnv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173')
+    allowedOrigins: optionalEnv('CORS_ALLOWED_ORIGINS', 'http://localhost:3000')
       .split(',')
       .map((o) => o.trim()),
   },

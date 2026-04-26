@@ -23,6 +23,7 @@ interface FalStatusResponse {
 }
 
 interface FalImageResponse {
+  data?: { images?: Array<{ url: string }>; seed?: number };
   images?: Array<{ url: string }>;
   seed?: number;
 }
@@ -36,17 +37,29 @@ export class FalImageService {
     logger.info('Submitting FLUX image generation job', { prompt: prompt.slice(0, 80) });
 
     try {
-      const handle = await fal.queue.submit(config.fal.fluxModel, {
+      const model = config.fal.fluxModel;
+      const isPro = model.includes('pro');
+      const isSchnell = model.includes('schnell');
+
+      // Pro models only accept prompt, image_size, num_images — no steps or guidance
+      // Schnell uses 4 steps max, no guidance_scale
+      // Dev uses full params
+      const extraParams = isPro
+        ? {}
+        : isSchnell
+          ? { num_inference_steps: 4 }
+          : { guidance_scale: options.guidanceScale ?? 3.5, num_inference_steps: 28 };
+
+      const handle = await fal.queue.submit(model, {
         input: {
           prompt,
           image_size: {
             width: options.width ?? 1024,
             height: options.height ?? 1024,
           },
-          num_images: options.numImages ?? 3,
-          guidance_scale: options.guidanceScale ?? 3.5,
-          num_inference_steps: 28,
+          num_images: options.numImages ?? config.fal.imageCount,
           enable_safety_checker: true,
+          ...extraParams,
         },
       });
 
@@ -86,10 +99,12 @@ export class FalImageService {
         requestId,
       }) as FalImageResponse;
 
+      const images = result.data?.images ?? result.images ?? [];
+      const seed = result.data?.seed ?? result.seed ?? 0;
       return {
         requestId,
-        imageUrls: (result.images ?? []).map((img) => img.url),
-        seed: result.seed ?? 0,
+        imageUrls: images.map((img) => img.url),
+        seed,
       };
     } catch (err) {
       logger.error('FLUX result fetch failed', { requestId, err });

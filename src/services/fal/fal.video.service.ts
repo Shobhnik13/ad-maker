@@ -22,6 +22,7 @@ interface FalStatusResponse {
 }
 
 interface FalVideoResponse {
+  data?: { video?: { url: string }; images?: Array<{ url: string }>; duration?: number };
   video?: { url: string };
   images?: Array<{ url: string }>;
   duration?: number;
@@ -109,16 +110,16 @@ export class FalVideoService {
     try {
       const result = await fal.queue.result(model, { requestId }) as FalVideoResponse;
 
-      const videoUrl = result.video?.url;
+      const videoUrl = result.data?.video?.url ?? result.video?.url;
       if (!videoUrl) throw new Error('No video URL in result');
 
-      const thumbnailUrl = result.images?.[0]?.url ?? null;
+      const thumbnailUrl = result.data?.images?.[0]?.url ?? result.images?.[0]?.url ?? null;
 
       return {
         requestId,
         videoUrl,
         thumbnailUrl,
-        durationSeconds: result.duration ?? 5,
+        durationSeconds: result.data?.duration ?? result.duration ?? 5,
       };
     } catch (err) {
       logger.error('Seedance result fetch failed', { requestId, err });
