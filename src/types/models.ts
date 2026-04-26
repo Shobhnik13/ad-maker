@@ -1,0 +1,157 @@
+export type AdFormat = 'SINGLE_IMAGE' | 'VIDEO' | 'CAROUSEL';
+
+export type CallToAction =
+  | 'SHOP_NOW'
+  | 'LEARN_MORE'
+  | 'SIGN_UP'
+  | 'GET_OFFER'
+  | 'CONTACT_US'
+  | 'BOOK_NOW'
+  | 'DOWNLOAD'
+  | 'WATCH_MORE';
+
+export type AdStatus =
+  | 'PENDING'
+  | 'IMAGE_GENERATING'
+  | 'VIDEO_GENERATING'
+  | 'IMAGE_READY'
+  | 'VIDEO_READY'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export type PublishStatus = 'PENDING' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED';
+
+export type MetaStatus = 'ACTIVE' | 'PAUSED' | 'DELETED' | 'ARCHIVED';
+
+export interface AdCopy {
+  format: AdFormat;
+  headlines: string[];
+  descriptions: string[];
+  ctas: CallToAction[];
+  hashtags: string[];
+}
+
+export interface WebsiteAnalysis {
+  id: string;
+  url: string;
+  createdAt: string;
+  brand: {
+    name: string;
+    tagline: string | null;
+    tone: 'professional' | 'playful' | 'luxury' | 'minimalist' | 'bold';
+    primaryColor: string | null;
+  };
+  products: Array<{
+    name: string;
+    description: string;
+    keyFeatures: string[];
+    priceRange: string | null;
+  }>;
+  audience: {
+    ageRange: string | null;
+    interests: string[];
+    painPoints: string[];
+    demographics: string[];
+  };
+  usps: string[];
+  keywords: string[];
+  adCopies: AdCopy[];
+}
+
+export interface ImageJob {
+  jobId: string;
+  falRequestId: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  imageUrl: string | null;
+  thumbnailUrl: string | null;
+  seed: number | null;
+}
+
+export interface VideoJob {
+  jobId: string;
+  falRequestId: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  videoUrl: string | null;
+  thumbnailUrl: string | null;
+  durationSeconds: number | null;
+}
+
+export interface GeneratedAd {
+  id: string;
+  analysisId: string;
+  status: AdStatus;
+  createdAt: string;
+  updatedAt: string;
+  imageJobs: ImageJob[];
+  videoJobs: VideoJob[];
+  selectedImageUrl: string | null;
+  selectedVideoUrl: string | null;
+  adCopy: AdCopy;
+}
+
+export interface MetaTargeting {
+  ageMin: number;
+  ageMax: number;
+  genders: Array<1 | 2>;
+  geoLocations: {
+    countries?: string[];
+    cities?: Array<{ key: string; name: string; radius: number }>;
+  };
+  interests?: Array<{ id: string; name: string }>;
+  behaviors?: Array<{ id: string; name: string }>;
+}
+
+export interface MetaCampaign {
+  id: string;
+  adId: string;
+  name: string;
+  publishStatus: PublishStatus;
+  createdAt: string;
+  updatedAt: string;
+  meta: {
+    campaignId: string | null;
+    adSetId: string | null;
+    adId: string | null;
+    creativeId: string | null;
+    accountId: string;
+    status: MetaStatus | null;
+  };
+  settings: {
+    objective: string;
+    dailyBudget: number;
+    bidStrategy: string;
+    targeting: MetaTargeting;
+    schedule: {
+      startTime: string;
+      endTime: string | null;
+    };
+  };
+}
+
+export interface InsightMetric {
+  date: string;
+  campaignId: string;
+  adSetId: string | null;
+  adId: string | null;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  reach: number;
+  frequency: number;
+  ctr: number;
+  cpm: number;
+  cpp: number;
+  roas: number | null;
+  actions: Array<{ actionType: string; value: string }>;
+}
+
+export interface MetricsSummary {
+  dateRange: { since: string; until: string };
+  totalCampaigns: number;
+  totalSpend: number;
+  totalImpressions: number;
+  totalClicks: number;
+  averageCTR: number;
+  averageCPM: number;
+  topPerformingCampaignId: string | null;
+}
