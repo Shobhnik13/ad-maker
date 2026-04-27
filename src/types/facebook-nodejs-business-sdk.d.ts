@@ -10,6 +10,7 @@ declare module 'facebook-nodejs-business-sdk' {
     createAdCreative(fields: string[], params: Record<string, unknown>): Promise<{ id: string }>;
     createAd(fields: string[], params: Record<string, unknown>): Promise<{ id: string }>;
     createAdVideo(fields: string[], params: Record<string, unknown>): Promise<{ id: string }>;
+    createAdImage(fields: string[], params: Record<string, unknown>): Promise<{ images: Record<string, { hash: string; url: string }> }>;
     getInsights(fields: string[], params: Record<string, unknown>): Promise<unknown[]>;
   }
 

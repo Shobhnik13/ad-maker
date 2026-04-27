@@ -13,10 +13,12 @@ interface MetaInsightRow {
   ad_id?: string;
   impressions?: string;
   clicks?: string;
+  unique_clicks?: string;
   spend?: string;
   reach?: string;
   frequency?: string;
   ctr?: string;
+  cpc?: string;
   cpm?: string;
   cpp?: string;
   actions?: Array<{ action_type: string; value: string }>;
@@ -45,10 +47,12 @@ export class MetaInsightsService {
               AdsInsights.Fields.date_start,
               AdsInsights.Fields.impressions,
               AdsInsights.Fields.clicks,
+              AdsInsights.Fields.unique_clicks,
               AdsInsights.Fields.spend,
               AdsInsights.Fields.reach,
               AdsInsights.Fields.frequency,
               AdsInsights.Fields.ctr,
+              AdsInsights.Fields.cpc,
               AdsInsights.Fields.cpm,
               AdsInsights.Fields.cpp,
               AdsInsights.Fields.actions,
@@ -93,9 +97,11 @@ export class MetaInsightsService {
             AdsInsights.Fields.adset_id,
             AdsInsights.Fields.impressions,
             AdsInsights.Fields.clicks,
+            AdsInsights.Fields.unique_clicks,
             AdsInsights.Fields.spend,
             AdsInsights.Fields.reach,
             AdsInsights.Fields.ctr,
+            AdsInsights.Fields.cpc,
             AdsInsights.Fields.cpm,
             AdsInsights.Fields.actions,
           ],
@@ -163,10 +169,12 @@ export class MetaInsightsService {
       adId: row.ad_id ?? null,
       impressions: parseInt(row.impressions ?? '0', 10),
       clicks: parseInt(row.clicks ?? '0', 10),
+      uniqueClicks: parseInt(row.unique_clicks ?? '0', 10),
       spend,
       reach: parseInt(row.reach ?? '0', 10),
       frequency: parseFloat(row.frequency ?? '0'),
       ctr: parseFloat(row.ctr ?? '0'),
+      cpc: parseFloat(row.cpc ?? '0'),
       cpm: parseFloat(row.cpm ?? '0'),
       cpp: parseFloat(row.cpp ?? '0'),
       roas,

@@ -135,10 +135,12 @@ export interface InsightMetric {
   adId: string | null;
   impressions: number;
   clicks: number;
+  uniqueClicks: number;
   spend: number;
   reach: number;
   frequency: number;
   ctr: number;
+  cpc: number;
   cpm: number;
   cpp: number;
   roas: number | null;

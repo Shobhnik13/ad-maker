@@ -146,48 +146,41 @@ export class AdsService {
     return meta;
   }
 
-  async recoverFromFal(adId: string, falRequestId: string, type: 'image' | 'video'): Promise<void> {
+  async recoverVideo(adId: string, falRequestId: string): Promise<void> {
     const meta = await cacheService.get<GeneratedAd>(`ad:meta:${adId}`);
     if (!meta) throw new NotFoundError('Ad', adId);
 
-    if (type === 'image') {
-      const { falImageService } = await import('../../services/fal/fal.image.service');
-      const result = await falImageService.getJobResult(falRequestId);
-      const primaryUrl = result.imageUrls[0] ?? '';
-      await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
-      await cacheService.hset(`ad:${adId}`, 'imageUrl', primaryUrl);
-      await cacheService.hset(`ad:${adId}`, 'imageUrls', JSON.stringify(result.imageUrls));
-      await cacheService.hset(`ad:${adId}`, 'imageSeed', String(result.seed));
-      await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryUrl);
-      const videoStatus = await cacheService.hget(`ad:${adId}`, 'videoStatus');
-      const done = videoStatus === 'COMPLETED' || videoStatus === 'SKIPPED' || videoStatus === 'FAILED';
-      await cacheService.hset(`ad:${adId}`, 'status', done ? 'COMPLETED' : 'IMAGE_READY');
-      logger.info('Recovered image from fal', { adId, falRequestId, imageUrl: primaryUrl });
-    } else {
-      const { falVideoService } = await import('../../services/fal/fal.video.service');
-      const isI2V = !!meta.selectedImageUrl;
-      const result = await falVideoService.getJobResult(falRequestId, isI2V);
-      await cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
-      await cacheService.hset(`ad:${adId}`, 'videoUrl', result.videoUrl);
-      await cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', result.videoUrl);
-      if (result.thumbnailUrl) await cacheService.hset(`ad:${adId}`, 'videoThumbnailUrl', result.thumbnailUrl);
-      await cacheService.hset(`ad:${adId}`, 'videoDuration', String(result.durationSeconds));
-      const imageStatus = await cacheService.hget(`ad:${adId}`, 'imageStatus');
-      const done = imageStatus === 'COMPLETED' || imageStatus === 'SKIPPED' || imageStatus === 'FAILED';
-      await cacheService.hset(`ad:${adId}`, 'status', done ? 'COMPLETED' : 'VIDEO_READY');
-      logger.info('Recovered video from fal', { adId, falRequestId, videoUrl: result.videoUrl });
-    }
+    const { falVideoService } = await import('../../services/fal/fal.video.service');
+    const isI2V = !!meta.selectedImageUrl;
+    const result = await falVideoService.getJobResult(falRequestId, isI2V);
+    await cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
+    await cacheService.hset(`ad:${adId}`, 'videoUrl', result.videoUrl);
+    await cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', result.videoUrl);
+    if (result.thumbnailUrl) await cacheService.hset(`ad:${adId}`, 'videoThumbnailUrl', result.thumbnailUrl);
+    await cacheService.hset(`ad:${adId}`, 'videoDuration', String(result.durationSeconds));
+    logger.info('Recovered video from fal', { adId, falRequestId, videoUrl: result.videoUrl });
   }
 
-  async getStatus(adId: string): Promise<{ adId: string; status: string; imageStatus: string; videoStatus: string }> {
+  async getStatus(adId: string): Promise<{
+    adId: string;
+    status: string;
+    analysisStatus: string;
+    imageStatus: string;
+    videoStatus: string;
+    imageUrl: string | null;
+    videoUrl: string | null;
+  }> {
     const data = await cacheService.hgetall(`ad:${adId}`);
     if (!data) throw new NotFoundError('Ad', adId);
 
     return {
       adId,
       status: data['status'] ?? 'UNKNOWN',
+      analysisStatus: data['analysisStatus'] ?? 'UNKNOWN',
       imageStatus: data['imageStatus'] ?? 'UNKNOWN',
       videoStatus: data['videoStatus'] ?? 'UNKNOWN',
+      imageUrl: data['selectedImageUrl'] ?? null,
+      videoUrl: data['selectedVideoUrl'] ?? null,
     };
   }
 }

@@ -1,17 +1,17 @@
+import path from 'path';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import path from 'path';
 import { config } from './config/index';
 import { requestId } from './middleware/requestId';
 import { requestLogger } from './middleware/requestLogger';
-import { globalRateLimiter, analysisRateLimiter } from './middleware/rateLimiter';
 import { errorHandler } from './middleware/errorHandler';
 
 import analysisRouter from './modules/analysis/analysis.routes';
 import adsRouter from './modules/ads/ads.routes';
 import campaignsRouter from './modules/campaigns/campaigns.routes';
 import metricsRouter from './modules/metrics/metrics.routes';
+import launchRouter from './modules/launch/launch.routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -35,16 +35,16 @@ export function createApp(): express.Application {
     })
   );
 
-  app.use(express.json({ limit: '10kb' }));
-  app.use(globalRateLimiter);
-
-  app.use('/images', express.static(path.join(process.cwd(), 'public', 'images')));
+  app.use(express.json({ limit: '50mb' }));
+  app.use('/generated', express.static(path.join(process.cwd(), 'public', 'generated')));
+  // app.use(globalRateLimiter);
 
   app.get('/health', (_req, res) => {
     res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } });
   });
 
-  app.use('/api/v1/analysis', analysisRateLimiter, analysisRouter);
+  app.use('/api/v1/launch', launchRouter);
+  app.use('/api/v1/analysis', analysisRouter);
   app.use('/api/v1/ads', adsRouter);
   app.use('/api/v1/campaigns', campaignsRouter);
   app.use('/api/v1/metrics', metricsRouter);

@@ -3,16 +3,19 @@ import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { metaCampaignService } from '../../services/meta/meta.campaign.service';
 import { cacheService } from '../../services/cache/cache.service';
 import { logger } from '../../config/logger';
+import { config } from '../../config/index';
 import type { MetaPublishJobData } from '../../types/jobs';
+import type { GeneratedAd } from '../../types/models';
 import type { Job } from 'bullmq';
 
 async function processPublishJob(job: Job<MetaPublishJobData>): Promise<void> {
-  const { internalCampaignId, adId, metaAccountId } = job.data;
+  const { internalCampaignId, adId } = job.data;
   const completed = job.data.completedSteps ?? [];
 
   logger.info('Processing Meta publish job', { internalCampaignId, adId });
 
   await cacheService.hset(`campaign:${internalCampaignId}`, 'publishStatus', 'PUBLISHING');
+
 
   let metaCampaignId: string | undefined;
   let metaAdSetId: string | undefined;
@@ -27,31 +30,41 @@ async function processPublishJob(job: Job<MetaPublishJobData>): Promise<void> {
     metaAdId = existing['metaAdId'];
   }
 
+  //Create campaign
   if (!completed.includes('campaign') || !metaCampaignId) {
     metaCampaignId = await metaCampaignService.createCampaign(job.data.campaignParams);
     await cacheService.hset(`campaign:${internalCampaignId}`, 'metaCampaignId', metaCampaignId);
     await job.updateData({ ...job.data, completedSteps: [...completed, 'campaign'] });
+    completed.push('campaign');
   }
 
+  // Step 2: Create ad set
   if (!completed.includes('adset') || !metaAdSetId) {
     metaAdSetId = await metaCampaignService.createAdSet(metaCampaignId, job.data.adSetParams);
     await cacheService.hset(`campaign:${internalCampaignId}`, 'metaAdSetId', metaAdSetId);
-    await job.updateData({ ...job.data, completedSteps: [...completed, 'campaign', 'adset'] });
+    await job.updateData({ ...job.data, completedSteps: [...completed, 'adset'] });
+    completed.push('adset');
   }
 
+  // Step 3: Create ad creative
   if (!completed.includes('creative') || !metaCreativeId) {
     const adData = await cacheService.hgetall(`ad:${adId}`);
     const imageUrl = adData?.['selectedImageUrl'] ?? adData?.['imageUrl'] ?? null;
     const videoUrl = adData?.['selectedVideoUrl'] ?? adData?.['videoUrl'] ?? null;
-    const adCopyRaw = await cacheService.get<{ headlines: string[]; descriptions: string[] }>(
-      `analysis:adcopy:${adId}`
-    );
 
-    const headline = adCopyRaw?.headlines?.[0] ?? 'Discover More';
-    const description = adCopyRaw?.descriptions?.[0] ?? 'Check us out today.';
-
+    // Read ad copy from the ad metadata snapshot
+    const adMeta = await cacheService.get<GeneratedAd>(`ad:meta:${adId}`);
+    const headline = adMeta?.adCopy?.headlines?.[0] ?? 'Discover More';
+    const description = adMeta?.adCopy?.descriptions?.[0] ?? 'Check us out today.';
     const websiteUrl = existing?.['websiteUrl'] ?? 'https://example.com';
-    const pageId = existing?.['pageId'] ?? metaAccountId;
+
+    // pageId: from campaign creation request, then config default, then throw
+    const pageId = existing?.['pageId'] ?? config.meta.pageId;
+    if (!pageId) {
+      throw new Error(
+        'Meta Page ID is required for ad creative. Set META_PAGE_ID in .env or pass pageId in campaign request.'
+      );
+    }
 
     metaCreativeId = await metaCampaignService.createAdCreative(
       pageId,
@@ -63,13 +76,15 @@ async function processPublishJob(job: Job<MetaPublishJobData>): Promise<void> {
       'LEARN_MORE'
     );
     await cacheService.hset(`campaign:${internalCampaignId}`, 'metaCreativeId', metaCreativeId);
-    await job.updateData({
-      ...job.data,
-      completedSteps: [...completed, 'campaign', 'adset', 'creative'],
-    });
+    await job.updateData({ ...job.data, completedSteps: [...completed, 'creative'] });
+    completed.push('creative');
   }
 
+  // Step 4: Create ad
   if (!completed.includes('ad') || !metaAdId) {
+    if (!metaAdSetId) throw new Error('metaAdSetId missing before createAd step');
+    if (!metaCreativeId) throw new Error('metaCreativeId missing before createAd step');
+
     metaAdId = await metaCampaignService.createAd(metaAdSetId, metaCreativeId, {
       name: job.data.campaignParams.name,
       status: 'ACTIVE',
@@ -83,6 +98,8 @@ async function processPublishJob(job: Job<MetaPublishJobData>): Promise<void> {
   logger.info('Meta campaign published successfully', {
     internalCampaignId,
     metaCampaignId,
+    metaAdSetId,
+    metaCreativeId,
     metaAdId,
   });
 }
@@ -94,6 +111,8 @@ export function startPublishWorker(): Worker<MetaPublishJobData> {
     {
       connection: redisConnection,
       concurrency: 3,
+      lockDuration: 120_000,
+      lockRenewTime: 15_000,
     }
   );
 

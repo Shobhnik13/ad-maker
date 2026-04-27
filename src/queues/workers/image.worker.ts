@@ -1,8 +1,11 @@
+import fs from 'fs';
+import path from 'path';
 import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
 import { cacheService } from '../../services/cache/cache.service';
 import { geminiService } from '../../services/gemini/gemini.service';
+import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
 import type { ImageGenerationJobData } from '../../types/jobs';
@@ -20,16 +23,16 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
 
   if (config.mockGeneration) {
     await sleep(2_000);
-    const fakeUrl = `https://picsum.photos/seed/${adId}/1024/1024`;
+    const fakeUrls = [
+      `https://picsum.photos/seed/${adId}/1024/1024`,
+      `https://picsum.photos/seed/${adId}a/1024/1024`,
+      `https://picsum.photos/seed/${adId}b/1024/1024`,
+    ];
+    await cacheService.hset(`ad:${adId}`, 'imageUrls', fakeUrls.join(','));
+    await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', fakeUrls[0]!);
     await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
-    await cacheService.hset(`ad:${adId}`, 'imageUrl', fakeUrl);
-    await cacheService.hset(`ad:${adId}`, 'imageUrls', JSON.stringify([fakeUrl]));
-    await cacheService.hset(`ad:${adId}`, 'imageSeed', '0');
-    await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', fakeUrl);
-    const videoStatus = await cacheService.hget(`ad:${adId}`, 'videoStatus');
-    const done = videoStatus === 'COMPLETED' || videoStatus === 'SKIPPED' || videoStatus === 'FAILED';
-    await cacheService.hset(`ad:${adId}`, 'status', done ? 'COMPLETED' : 'IMAGE_READY');
-    logger.info('Mock image completed', { adId, fakeUrl });
+    logger.info('Mock image completed', { adId, count: fakeUrls.length });
+    await tryQueuePublish(adId);
     return;
   }
 
@@ -44,21 +47,32 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
     numImages: job.data.imageOptions.numImages ?? 1,
   });
 
-  const primaryImageUrl = result.imageUrls[0] ?? '';
-  logger.info('Image generation completed', { adId, imageUrl: primaryImageUrl, totalImages: result.imageUrls.length });
+  // Save all images to disk (gpt-image-2 returns b64_json by default)
+  const dir = path.join(process.cwd(), 'public', 'generated');
+  await fs.promises.mkdir(dir, { recursive: true });
 
-  await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
-  await cacheService.hset(`ad:${adId}`, 'imageUrl', primaryImageUrl);
-  await cacheService.hset(`ad:${adId}`, 'imageUrls', JSON.stringify(result.imageUrls));
-  await cacheService.hset(`ad:${adId}`, 'imageSeed', String(result.seed));
-  await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryImageUrl);
-
-  const videoStatus = await cacheService.hget(`ad:${adId}`, 'videoStatus');
-  if (videoStatus === 'COMPLETED' || videoStatus === 'SKIPPED' || videoStatus === 'FAILED') {
-    await cacheService.hset(`ad:${adId}`, 'status', 'COMPLETED');
-  } else {
-    await cacheService.hset(`ad:${adId}`, 'status', 'IMAGE_READY');
+  const savedUrls: string[] = [];
+  for (let i = 0; i < result.imageUrls.length; i++) {
+    let imgUrl = result.imageUrls[i] ?? '';
+    if (imgUrl.startsWith('data:image/')) {
+      const base64 = imgUrl.split(',')[1] ?? '';
+      const buffer = Buffer.from(base64, 'base64');
+      const filename = `${adId}-${i}.png`;
+      await fs.promises.writeFile(path.join(dir, filename), buffer);
+      imgUrl = `/generated/${filename}`;
+    }
+    savedUrls.push(imgUrl);
   }
+
+  const primaryImageUrl = savedUrls[0] ?? '';
+
+  // Write URLs first, THEN flip status — prevents a poll from seeing COMPLETED with no URLs
+  await cacheService.hset(`ad:${adId}`, 'imageUrls', savedUrls.join(','));
+  await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryImageUrl);
+  await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+  logger.info('Image generation completed', { adId, count: savedUrls.length });
+
+  await tryQueuePublish(adId);
 }
 
 export function startImageWorker(): Worker<ImageGenerationJobData> {
@@ -77,12 +91,12 @@ export function startImageWorker(): Worker<ImageGenerationJobData> {
     logger.info('Image worker job completed', { jobId: job.id, adId: job.data.adId });
   });
 
-  worker.on('failed', (job, err) => {
-    logger.error('Image worker job failed', {
-      jobId: job?.id,
-      adId: job?.data.adId,
-      err: err.message,
-    });
+  worker.on('failed', async (job, err) => {
+    logger.error('Image worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
+    if (job?.data.adId) {
+      await cacheService.hset(`ad:${job.data.adId}`, 'imageStatus', 'FAILED');
+      await tryQueuePublish(job.data.adId).catch(() => undefined);
+    }
   });
 
   logger.info('Image worker started');

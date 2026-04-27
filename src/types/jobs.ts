@@ -1,5 +1,14 @@
 import type { AdCopy, MetaTargeting } from './models';
 
+export interface AnalysisJobData {
+  adId: string;
+  campaignId: string;
+  url: string;
+  formats: Array<'SINGLE_IMAGE' | 'VIDEO'>;
+  imageOptions: { numImages: number };
+  publishData: Omit<MetaPublishJobData, 'completedSteps'>;
+}
+
 export interface BrandContext {
   name: string;
   tagline: string | null;
@@ -16,7 +25,6 @@ export interface ImageGenerationJobData {
   analysisId: string;
   adCopy: AdCopy;
   brandContext: BrandContext;
-  falRequestId?: string;
   imageOptions: {
     width: number;
     height: number;
@@ -30,7 +38,6 @@ export interface VideoGenerationJobData {
   analysisId: string;
   adCopy: AdCopy;
   brandContext: BrandContext;
-  falRequestId?: string;
   sourceImageUrl?: string;
   videoOptions: {
     duration: 5 | 10 | 15;

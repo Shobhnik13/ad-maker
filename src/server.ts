@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { getRedis } from './config/redis';
 import { logger } from './config/logger';
 import { config } from './config/index';
+import { startAnalysisWorker } from './queues/workers/analysis.worker';
 import { startImageWorker } from './queues/workers/image.worker';
 import { startVideoWorker } from './queues/workers/video.worker';
 import { startPublishWorker } from './queues/workers/publish.worker';
@@ -35,6 +36,7 @@ async function bootstrap(): Promise<void> {
     logger.info(`Server listening on port ${config.port}`, { env: config.nodeEnv });
   });
 
+  startAnalysisWorker();
   startImageWorker();
   startVideoWorker();
   startPublishWorker();

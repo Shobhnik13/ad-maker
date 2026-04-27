@@ -15,6 +15,7 @@ export const defaultJobOptions: DefaultJobOptions = {
 };
 
 export const QUEUE_NAMES = {
+  ANALYSIS: 'analysis',
   IMAGE_GENERATION: 'image-generation',
   VIDEO_GENERATION: 'video-generation',
   META_PUBLISH: 'meta-publish',

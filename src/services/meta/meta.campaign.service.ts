@@ -1,6 +1,7 @@
 import { getMetaApi, getAdAccountId } from './meta.client';
 import { logger } from '../../config/logger';
 import { ExternalServiceError } from '../../errors/ExternalServiceError';
+import { config } from '../../config/index';
 import type { MetaTargeting } from '../../types/models';
 import { withRetry } from '../../utils/retry';
 
@@ -28,6 +29,10 @@ interface MetaApiResult {
   id: string;
 }
 
+interface AdImagesResponse {
+  images?: Record<string, { hash: string; url: string }>;
+}
+
 export class MetaCampaignService {
   async createCampaign(params: CreateCampaignParams): Promise<string> {
     logger.info('Creating Meta campaign', { name: params.name, objective: params.objective });
@@ -44,6 +49,7 @@ export class MetaCampaignService {
           [Campaign.Fields.objective]: params.objective,
           [Campaign.Fields.status]: params.status ?? 'PAUSED',
           [Campaign.Fields.special_ad_categories]: [],
+          is_adset_budget_sharing_enabled: false,
         }) as MetaApiResult;
 
         logger.info('Meta campaign created', { campaignId: result.id });
@@ -51,6 +57,10 @@ export class MetaCampaignService {
       },
       { attempts: 3, initialDelayMs: 2000 }
     ).catch((err) => {
+      const detail = (err as Record<string, unknown>)?.['response']
+        ? JSON.stringify((err as Record<string, unknown>)['response'])
+        : err?.message ?? String(err);
+      logger.error('Meta campaign creation error detail', { detail });
       throw new ExternalServiceError('Meta Ads', 'Campaign creation failed', {
         cause: err instanceof Error ? err : undefined,
       });
@@ -73,13 +83,8 @@ export class MetaCampaignService {
           age_max: params.targeting.ageMax,
           geo_locations: params.targeting.geoLocations,
         };
-
-        if (params.targeting.genders?.length) {
-          targeting['genders'] = params.targeting.genders;
-        }
-        if (params.targeting.interests?.length) {
-          targeting['interests'] = params.targeting.interests;
-        }
+        if (params.targeting.genders?.length) targeting['genders'] = params.targeting.genders;
+        if (params.targeting.interests?.length) targeting['flexible_spec'] = [{ interests: params.targeting.interests }];
 
         const adSetParams: Record<string, unknown> = {
           [AdSet.Fields.name]: params.name,
@@ -92,10 +97,7 @@ export class MetaCampaignService {
           [AdSet.Fields.status]: 'PAUSED',
           [AdSet.Fields.start_time]: params.startTime,
         };
-
-        if (params.endTime) {
-          adSetParams[AdSet.Fields.end_time] = params.endTime;
-        }
+        if (params.endTime) adSetParams[AdSet.Fields.end_time] = params.endTime;
 
         const result = await account.createAdSet([AdSet.Fields.id], adSetParams) as MetaApiResult;
 
@@ -110,6 +112,50 @@ export class MetaCampaignService {
     });
   }
 
+  // Uploads an image to Meta AdImages API and returns the image hash.
+  // Accepts either a local path (/images/xxx.png) or a remote https:// URL.
+  async uploadImage(imageUrlOrPath: string): Promise<string> {
+    const accountId = getAdAccountId();
+    const endpoint = `https://graph.facebook.com/${config.meta.apiVersion}/${accountId}/adimages`;
+
+    logger.info('Uploading image to Meta AdImages', { source: imageUrlOrPath.slice(0, 60) });
+
+    let response: Response;
+
+    if (imageUrlOrPath.startsWith('data:image/')) {
+      const commaIdx = imageUrlOrPath.indexOf(',');
+      const header = imageUrlOrPath.slice(0, commaIdx);
+      const b64 = imageUrlOrPath.slice(commaIdx + 1);
+      const mimeType = header.match(/data:([^;]+)/)?.[1] ?? 'image/png';
+      const ext = mimeType.split('/')[1] ?? 'png';
+      const buffer = Buffer.from(b64, 'base64');
+
+      const form = new FormData();
+      form.append('access_token', config.meta.accessToken);
+      form.append('filename', new Blob([buffer], { type: mimeType }), `image.${ext}`);
+      response = await fetch(endpoint, { method: 'POST', body: form });
+    } else {
+      const form = new FormData();
+      form.append('access_token', config.meta.accessToken);
+      form.append('url', imageUrlOrPath);
+      response = await fetch(endpoint, { method: 'POST', body: form });
+    }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Meta image upload failed (${response.status}): ${errText}`);
+    }
+
+    const data = await response.json() as AdImagesResponse;
+    const images = data.images ?? {};
+    const hash = Object.values(images)[0]?.hash;
+
+    if (!hash) throw new Error('No image hash returned from Meta AdImages API');
+
+    logger.info('Meta image uploaded', { hash });
+    return hash;
+  }
+
   async createAdCreative(
     pageId: string,
     imageUrl: string | null,
@@ -119,24 +165,27 @@ export class MetaCampaignService {
     websiteUrl: string,
     cta: string
   ): Promise<string> {
-    logger.info('Creating Meta ad creative');
+    logger.info('Creating Meta ad creative', { hasImage: !!imageUrl, hasVideo: !!videoUrl });
 
     return withRetry(
       async () => {
         const sdk = getMetaApi();
         const accountId = getAdAccountId();
         const { AdAccount, AdCreative } = sdk;
-
         const account = new AdAccount(accountId);
 
         let objectStorySpec: Record<string, unknown>;
 
         if (videoUrl) {
           const videoId = await this.uploadVideo(videoUrl);
+          // Video ads require a thumbnail — use the image if provided, otherwise upload video URL as image
+          const thumbnailSource = imageUrl ?? videoUrl;
+          const thumbnailHash = await this.uploadImage(thumbnailSource);
           objectStorySpec = {
             page_id: pageId,
             video_data: {
               video_id: videoId,
+              image_hash: thumbnailHash,
               title: headline,
               message: description,
               call_to_action: {
@@ -146,10 +195,12 @@ export class MetaCampaignService {
             },
           };
         } else if (imageUrl) {
+          // Meta requires image_hash — upload the image first
+          const imageHash = await this.uploadImage(imageUrl);
           objectStorySpec = {
             page_id: pageId,
             link_data: {
-              image_url: imageUrl,
+              image_hash: imageHash,
               link: websiteUrl,
               message: description,
               name: headline,
@@ -164,7 +215,7 @@ export class MetaCampaignService {
         }
 
         const result = await account.createAdCreative([AdCreative.Fields.id], {
-          [AdCreative.Fields.name]: `Creative - ${headline}`,
+          [AdCreative.Fields.name]: `Creative - ${headline.slice(0, 60)}`,
           [AdCreative.Fields.object_story_spec]: objectStorySpec,
         }) as MetaApiResult;
 
@@ -173,6 +224,10 @@ export class MetaCampaignService {
       },
       { attempts: 3, initialDelayMs: 2000 }
     ).catch((err) => {
+      const detail = (err as Record<string, unknown>)?.['response']
+        ? JSON.stringify((err as Record<string, unknown>)['response'])
+        : err?.message ?? String(err);
+      logger.error('Meta creative creation error detail', { detail });
       throw new ExternalServiceError('Meta Ads', 'Ad creative creation failed', {
         cause: err instanceof Error ? err : undefined,
       });
@@ -227,6 +282,7 @@ export class MetaCampaignService {
     await campaign.update([Campaign.Fields.status], {
       [Campaign.Fields.status]: status,
     });
+    logger.info('Meta campaign status updated', { metaCampaignId, status });
   }
 }
 

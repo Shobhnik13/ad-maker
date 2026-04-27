@@ -1,13 +1,7 @@
 import OpenAI from 'openai';
-import fs from 'fs';
-import path from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import { config } from '../../config/index';
 import { logger } from '../../config/logger';
 import { ExternalServiceError } from '../../errors/ExternalServiceError';
-
-const IMAGES_DIR = path.join(process.cwd(), 'public', 'images');
-if (!fs.existsSync(IMAGES_DIR)) fs.mkdirSync(IMAGES_DIR, { recursive: true });
 
 export interface OpenAIImageOptions {
   numImages?: number;
@@ -30,26 +24,21 @@ export class OpenAIImageService {
     logger.info('Generating image with gpt-image-2', { prompt: prompt.slice(0, 80) });
 
     try {
-      // gpt-image-2: no response_format param, returns b64_json, n up to 10
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const raw = await (this.client.images.generate as any)({
         model: config.openai.imageModel,
         prompt,
         n: options.numImages ?? 1,
         size: options.size ?? '1024x1024',
-        quality: config.openai.imageQuality, // low | medium | high
+        quality: config.openai.imageQuality,
+
       });
 
       const data: Array<{ b64_json?: string; url?: string }> = raw?.data ?? [];
       const imageUrls = data
         .map((img) => {
           if (img.url) return img.url;
-          if (img.b64_json) {
-            const filename = `${uuidv4()}.png`;
-            const filepath = path.join(IMAGES_DIR, filename);
-            fs.writeFileSync(filepath, Buffer.from(img.b64_json, 'base64'));
-            return `/images/${filename}`;
-          }
+          if (img.b64_json) return `data:image/png;base64,${img.b64_json}`;
           return null;
         })
         .filter((url): url is string => !!url);

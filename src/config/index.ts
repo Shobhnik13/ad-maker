@@ -37,10 +37,8 @@ export const config = {
 
   fal: {
     key: requireEnv('FAL_KEY'),
-    fluxModel: optionalEnv('FAL_FLUX_MODEL', 'fal-ai/flux-2').trim(),
     seedanceTextModel: optionalEnv('FAL_SEEDANCE_TEXT_MODEL', 'bytedance/seedance-2.0/text-to-video').trim(),
     seedanceImageModel: optionalEnv('FAL_SEEDANCE_IMAGE_MODEL', 'bytedance/seedance-2.0/fast/image-to-video').trim(),
-    imageCount: parseInt(optionalEnv('FAL_IMAGE_COUNT', '1'), 10),
   },
 
   meta: {
@@ -48,6 +46,7 @@ export const config = {
     appSecret: requireEnv('META_APP_SECRET'),
     accessToken: requireEnv('META_ACCESS_TOKEN'),
     adAccountId: requireEnv('META_AD_ACCOUNT_ID'),
+    pageId: optionalEnv('META_PAGE_ID', ''),
     apiVersion: optionalEnv('META_API_VERSION', 'v22.0'),
   },
 
