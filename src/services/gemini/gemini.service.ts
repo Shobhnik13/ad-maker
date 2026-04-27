@@ -87,7 +87,7 @@ export class GeminiService {
   private client: GoogleGenAI;
 
   constructor() {
-    this.client = new GoogleGenAI({ apiKey: config.gemini.apiKey });
+    this.client = new GoogleGenAI({ apiKey: "AIzaSyAt3OXwkeZZgyMTFVUVoOGVF-Lo0ooEd4s" });
   }
 
   async analyzeWebsite(url: string): Promise<WebsiteAnalysis> {
