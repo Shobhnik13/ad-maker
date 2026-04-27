@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import mongoose from 'mongoose';
 import { createApp } from './app';
 import { getRedis } from './config/redis';
 import { logger } from './config/logger';
@@ -15,6 +16,7 @@ async function gracefulShutdown(server: Server): Promise<void> {
   server.close(async () => {
     const { closeRedis } = await import('./config/redis');
     await closeRedis();
+    await mongoose.disconnect();
     logger.info('Server closed');
     process.exit(0);
   });
@@ -30,6 +32,9 @@ async function bootstrap(): Promise<void> {
   await redis.connect();
   await redis.ping();
   logger.info('Redis connection verified');
+
+  await mongoose.connect(config.mongoUri);
+  logger.info('MongoDB connected');
 
   const app = createApp();
   const server = app.listen(config.port, () => {

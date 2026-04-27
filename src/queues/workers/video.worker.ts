@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { falVideoService } from '../../services/fal/fal.video.service';
-import { cacheService } from '../../services/cache/cache.service';
+import { launchRepository } from '../../repositories/launch.repository';
 import { geminiService } from '../../services/gemini/gemini.service';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
@@ -20,15 +20,17 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
   const { adId, adCopy, sourceImageUrl } = job.data;
 
   logger.info('Starting video generation job', { adId, mock: config.mockGeneration });
-  await cacheService.hset(`ad:${adId}`, 'videoStatus', 'PROCESSING');
+  await launchRepository.updateStep(adId, 'video', { status: 'PROCESSING', startedAt: new Date() });
 
   if (!config.mockGeneration) {
     await sleep(3_000);
     const fakeUrl = `https://v3b.fal.media/files/b/0a97d719/nTydaHrqT5C8CscV9lix1_video.mp4`;
-    await cacheService.hset(`ad:${adId}`, 'videoUrls', fakeUrl);
-    await cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', fakeUrl);
-    await cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
-    await cacheService.hset(`ad:${adId}`, 'videoDuration', '5');
+    await launchRepository.updateStep(adId, 'video', {
+      status: 'COMPLETED',
+      url: fakeUrl,
+      durationSeconds: 5,
+      completedAt: new Date(),
+    });
     logger.info('Mock video completed', { adId });
     await tryQueuePublish(adId);
     return;
@@ -60,26 +62,24 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
     if (status === 'IN_QUEUE' || status === 'IN_PROGRESS') continue;
 
     if (status === 'FAILED') {
-      await cacheService.hset(`ad:${adId}`, 'videoStatus', 'FAILED');
-      await tryQueuePublish(adId);
       throw new Error(`Seedance job ${falRequestId} failed`);
     }
 
     const result = await falVideoService.getJobResult(falRequestId, isI2V);
     logger.info('Seedance video generation completed', { adId, videoUrl: result.videoUrl });
 
-    await cacheService.hset(`ad:${adId}`, 'videoUrls', result.videoUrl);
-    await cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', result.videoUrl);
-    await cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
-    if (result.thumbnailUrl) await cacheService.hset(`ad:${adId}`, 'videoThumbnailUrl', result.thumbnailUrl);
-    await cacheService.hset(`ad:${adId}`, 'videoDuration', String(result.durationSeconds));
+    await launchRepository.updateStep(adId, 'video', {
+      status: 'COMPLETED',
+      url: result.videoUrl,
+      thumbnailUrl: result.thumbnailUrl,
+      durationSeconds: result.durationSeconds,
+      completedAt: new Date(),
+    });
 
     await tryQueuePublish(adId);
     return;
   }
 
-  await cacheService.hset(`ad:${adId}`, 'videoStatus', 'FAILED');
-  await tryQueuePublish(adId);
   throw new Error(`Seedance job ${falRequestId} timed out after ${VIDEO_MAX_POLLS} polls`);
 }
 
@@ -100,9 +100,10 @@ export function startVideoWorker(): Worker<VideoGenerationJobData> {
   });
 
   worker.on('failed', async (job, err) => {
-    logger.error('Video worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
-    if (job?.data.adId) {
-      await cacheService.hset(`ad:${job.data.adId}`, 'videoStatus', 'FAILED');
+    logger.error('Video worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message, attempt: job?.attemptsMade });
+    const isFinal = job && job.attemptsMade >= (job.opts.attempts ?? 1);
+    if (isFinal && job.data.adId) {
+      await launchRepository.updateStep(job.data.adId, 'video', { status: 'FAILED', error: err.message });
       await tryQueuePublish(job.data.adId).catch(() => undefined);
     }
   });

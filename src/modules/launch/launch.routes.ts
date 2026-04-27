@@ -4,9 +4,16 @@ import { validate } from '../../middleware/validate';
 import { launchController } from './launch.controller';
 import { launchSchema } from './launch.schema';
 
-const router = Router();
+// Mounted at /api/v1/launch  (existing endpoints, kept for frontend backward compat)
+const launchRouter = Router();
+launchRouter.post('/', validate(launchSchema), asyncHandler((req, res) => launchController.launch(req, res)));
+launchRouter.get('/status/:id', asyncHandler((req, res) => launchController.getStatus(req, res)));
 
-router.post('/', validate(launchSchema), asyncHandler((req, res) => launchController.launch(req, res)));
-router.get('/status/:id', asyncHandler((req, res) => launchController.getStatus(req, res)));
+// Mounted at /api/v1/launches  (new history/dashboard endpoints)
+const launchesRouter = Router();
+launchesRouter.get('/', asyncHandler((req, res) => launchController.listLaunches(req, res)));
+launchesRouter.get('/:id/analytics', asyncHandler((req, res) => launchController.getAnalytics(req, res)));
+launchesRouter.get('/:id', asyncHandler((req, res) => launchController.getLaunch(req, res)));
 
-export default router;
+export { launchRouter, launchesRouter };
+export default launchRouter;

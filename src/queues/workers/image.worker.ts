@@ -1,10 +1,9 @@
-import fs from 'fs';
-import path from 'path';
 import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
-import { cacheService } from '../../services/cache/cache.service';
+import { launchRepository } from '../../repositories/launch.repository';
 import { geminiService } from '../../services/gemini/gemini.service';
+import { saveImage } from '../../services/storage/storage.service';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
@@ -19,7 +18,7 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
   const { adId, adCopy } = job.data;
 
   logger.info('Starting image generation job', { adId, mock: config.mockGeneration });
-  await cacheService.hset(`ad:${adId}`, 'imageStatus', 'PROCESSING');
+  await launchRepository.updateStep(adId, 'image', { status: 'PROCESSING', startedAt: new Date() });
 
   if (config.mockGeneration) {
     await sleep(2_000);
@@ -28,9 +27,11 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
       `https://picsum.photos/seed/${adId}a/1024/1024`,
       `https://picsum.photos/seed/${adId}b/1024/1024`,
     ];
-    await cacheService.hset(`ad:${adId}`, 'imageUrls', fakeUrls.join(','));
-    await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', fakeUrls[0]!);
-    await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+    await launchRepository.updateStep(adId, 'image', {
+      status: 'COMPLETED',
+      urls: fakeUrls,
+      completedAt: new Date(),
+    });
     logger.info('Mock image completed', { adId, count: fakeUrls.length });
     await tryQueuePublish(adId);
     return;
@@ -47,29 +48,21 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
     numImages: job.data.imageOptions.numImages ?? 1,
   });
 
-  // Save all images to disk (gpt-image-2 returns b64_json by default)
-  const dir = path.join(process.cwd(), 'public', 'generated');
-  await fs.promises.mkdir(dir, { recursive: true });
-
   const savedUrls: string[] = [];
   for (let i = 0; i < result.imageUrls.length; i++) {
-    let imgUrl = result.imageUrls[i] ?? '';
-    if (imgUrl.startsWith('data:image/')) {
-      const base64 = imgUrl.split(',')[1] ?? '';
-      const buffer = Buffer.from(base64, 'base64');
-      const filename = `${adId}-${i}.png`;
-      await fs.promises.writeFile(path.join(dir, filename), buffer);
-      imgUrl = `/generated/${filename}`;
-    }
-    savedUrls.push(imgUrl);
+    const imgUrl = result.imageUrls[i] ?? '';
+    const base64 = imgUrl.startsWith('data:image/') ? imgUrl.split(',')[1] ?? '' : '';
+    const buffer = base64 ? Buffer.from(base64, 'base64') : Buffer.from(imgUrl);
+    const filename = `${adId}-${i}.png`;
+    const savedUrl = await saveImage(buffer, filename);
+    savedUrls.push(savedUrl);
   }
 
-  const primaryImageUrl = savedUrls[0] ?? '';
-
-  // Write URLs first, THEN flip status — prevents a poll from seeing COMPLETED with no URLs
-  await cacheService.hset(`ad:${adId}`, 'imageUrls', savedUrls.join(','));
-  await cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryImageUrl);
-  await cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+  await launchRepository.updateStep(adId, 'image', {
+    status: 'COMPLETED',
+    urls: savedUrls,
+    completedAt: new Date(),
+  });
   logger.info('Image generation completed', { adId, count: savedUrls.length });
 
   await tryQueuePublish(adId);
@@ -92,9 +85,10 @@ export function startImageWorker(): Worker<ImageGenerationJobData> {
   });
 
   worker.on('failed', async (job, err) => {
-    logger.error('Image worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
-    if (job?.data.adId) {
-      await cacheService.hset(`ad:${job.data.adId}`, 'imageStatus', 'FAILED');
+    logger.error('Image worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message, attempt: job?.attemptsMade });
+    const isFinal = job && job.attemptsMade >= (job.opts.attempts ?? 1);
+    if (isFinal && job.data.adId) {
+      await launchRepository.updateStep(job.data.adId, 'image', { status: 'FAILED', error: err.message });
       await tryQueuePublish(job.data.adId).catch(() => undefined);
     }
   });

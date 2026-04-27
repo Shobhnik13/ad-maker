@@ -50,6 +50,16 @@ export const config = {
     apiVersion: optionalEnv('META_API_VERSION', 'v22.0'),
   },
 
+  mongoUri: process.env['MONGODB_URI'] ?? process.env['MONGO_URI'] ?? 'mongodb://localhost:27017/campfire',
+
+  r2: {
+    accountId: optionalEnv('R2_ACCOUNT_ID', ''),
+    accessKeyId: optionalEnv('R2_ACCESS_KEY_ID', ''),
+    secretAccessKey: optionalEnv('R2_SECRET_ACCESS_KEY', ''),
+    bucket: optionalEnv('R2_BUCKET', ''),
+    publicUrl: optionalEnv('R2_PUBLIC_URL', ''),
+  },
+
   rateLimit: {
     windowMs: parseInt(optionalEnv('RATE_LIMIT_WINDOW_MS', '900000'), 10),
     max: parseInt(optionalEnv('RATE_LIMIT_MAX', '100'), 10),

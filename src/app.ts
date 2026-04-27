@@ -11,7 +11,7 @@ import analysisRouter from './modules/analysis/analysis.routes';
 import adsRouter from './modules/ads/ads.routes';
 import campaignsRouter from './modules/campaigns/campaigns.routes';
 import metricsRouter from './modules/metrics/metrics.routes';
-import launchRouter from './modules/launch/launch.routes';
+import launchRouter, { launchesRouter } from './modules/launch/launch.routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -36,7 +36,10 @@ export function createApp(): express.Application {
   );
 
   app.use(express.json({ limit: '50mb' }));
-  app.use('/generated', express.static(path.join(process.cwd(), 'public', 'generated')));
+  app.use('/generated', (_req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  }, express.static(path.join(process.cwd(), 'public', 'generated')));
   // app.use(globalRateLimiter);
 
   app.get('/health', (_req, res) => {
@@ -44,6 +47,7 @@ export function createApp(): express.Application {
   });
 
   app.use('/api/v1/launch', launchRouter);
+  app.use('/api/v1/launches', launchesRouter);
   app.use('/api/v1/analysis', analysisRouter);
   app.use('/api/v1/ads', adsRouter);
   app.use('/api/v1/campaigns', campaignsRouter);

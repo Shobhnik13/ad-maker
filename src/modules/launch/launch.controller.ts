@@ -1,9 +1,14 @@
 import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { launchService } from './launch.service';
-import { cacheService } from '../../services/cache/cache.service';
+import { launchRepository } from '../../repositories/launch.repository';
+import { metaInsightsService } from '../../services/meta/meta.insights.service';
 import { NotFoundError } from '../../errors/NotFoundError';
 import type { LaunchInput } from './launch.schema';
+
+function resolveUrls(urls: string[], baseUrl: string): string[] {
+  return urls.map((u) => (u.startsWith('/') ? `${baseUrl}${u}` : u));
+}
 
 export class LaunchController {
   async launch(req: Request, res: Response): Promise<void> {
@@ -13,52 +18,110 @@ export class LaunchController {
 
   async getStatus(req: Request, res: Response): Promise<void> {
     const adId = req.params['id'] ?? '';
-    const ad = await cacheService.hgetall(`ad:${adId}`);
-    if (!ad) throw new NotFoundError('Ad', adId);
+    const launch = await launchRepository.findByAdId(adId);
+    if (!launch) throw new NotFoundError('Launch', adId);
 
-    const formats = (ad['formats'] ?? '').split(',').filter(Boolean);
-    const hasImage = formats.includes('SINGLE_IMAGE');
-    const hasVideo = formats.includes('VIDEO');
-    const campaignId = ad['campaignId'] ?? null;
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const { steps } = launch;
 
-    const imageStatus = ad['imageStatus'] ?? 'PENDING';
-    const videoStatus = ad['videoStatus'] ?? 'PENDING';
+    const imageUrls =
+      steps.image?.status === 'COMPLETED'
+        ? resolveUrls(steps.image.urls ?? [], baseUrl)
+        : [];
+    const videoUrl =
+      steps.video?.status === 'COMPLETED' && steps.video.url
+        ? resolveUrls([steps.video.url], baseUrl)[0]
+        : undefined;
 
-    let campaignStatus = 'PENDING';
-    if (campaignId) {
-      const campaign = await cacheService.hgetall(`campaign:${campaignId}`);
-      campaignStatus = campaign?.['publishStatus'] ?? 'PENDING';
+    res.json({
+      success: true,
+      data: {
+        adId,
+        analysis: { status: steps.analysis.status },
+        image: steps.image
+          ? { status: steps.image.status, urls: imageUrls }
+          : null,
+        video: steps.video
+          ? { status: steps.video.status, urls: videoUrl ? [videoUrl] : [] }
+          : null,
+        campaign: { status: steps.campaign.status },
+      },
+    });
+  }
+
+  async listLaunches(req: Request, res: Response): Promise<void> {
+    const userId = (req.query['userId'] as string) || undefined;
+    const launches = await launchRepository.findAll(userId);
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    for (const launch of launches) {
+      if (launch.steps?.image?.urls) {
+        launch.steps.image.urls = resolveUrls(launch.steps.image.urls, baseUrl);
+      }
+      if (launch.steps?.video?.url) {
+        launch.steps.video.url = resolveUrls([launch.steps.video.url], baseUrl)[0];
+      }
     }
+    res.json({ success: true, data: launches });
+  }
+
+  async getLaunch(req: Request, res: Response): Promise<void> {
+    const id = req.params['id'] ?? '';
+    const launch = await launchRepository.findByAdId(id);
+    if (!launch) throw new NotFoundError('Launch', id);
 
     const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-    const resolveUrls = (raw: string | undefined): string[] => {
-      if (!raw) return [];
-      return raw.split(',').map((u) => u.trim()).filter(Boolean).map((u) =>
-        u.startsWith('/') ? `${baseUrl}${u}` : u
-      );
-    };
+    // Resolve image URLs inline
+    if (launch.steps?.image?.urls) {
+      launch.steps.image.urls = resolveUrls(launch.steps.image.urls, baseUrl);
+    }
+    if (launch.steps?.video?.url) {
+      launch.steps.video.url = resolveUrls([launch.steps.video.url], baseUrl)[0];
+    }
 
-    const imageUrls = imageStatus === 'COMPLETED'
-      ? resolveUrls(ad['imageUrls'] ?? ad['selectedImageUrl'])
-      : [];
-    const videoUrls = videoStatus === 'COMPLETED'
-      ? resolveUrls(ad['videoUrls'] ?? ad['selectedVideoUrl'])
-      : [];
+    res.json({ success: true, data: launch });
+  }
 
-    const response = {
-      adId,
-      analysis: { status: ad['analysisStatus'] ?? 'PENDING' },
-      image: hasImage
-        ? { status: imageStatus, urls: imageUrls }
-        : null,
-      video: hasVideo
-        ? { status: videoStatus, urls: videoUrls }
-        : null,
-      campaign: { status: campaignStatus },
-    };
+  async getAnalytics(req: Request, res: Response): Promise<void> {
+    const id = req.params['id'] ?? '';
+    const launch = await launchRepository.findByAdId(id);
+    if (!launch) throw new NotFoundError('Launch', id);
 
-    res.json({ success: true, data: response });
+    const metaCampaignId = launch.metaIds?.metaCampaignId;
+    if (!metaCampaignId) {
+      res.json({ success: true, data: { available: false } });
+      return;
+    }
+
+    const until = new Date().toISOString().slice(0, 10);
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const insights = await metaInsightsService.getCampaignInsights(metaCampaignId, since, until);
+
+    const totals = insights.reduce(
+      (acc, row) => ({
+        impressions: acc.impressions + row.impressions,
+        clicks: acc.clicks + row.clicks,
+        spend: acc.spend + row.spend,
+      }),
+      { impressions: 0, clicks: 0, spend: 0 }
+    );
+
+    const ctr = totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0;
+    const cpc = totals.clicks > 0 ? totals.spend / totals.clicks : 0;
+    const cpm = totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0;
+
+    res.json({
+      success: true,
+      data: {
+        available: true,
+        impressions: totals.impressions,
+        clicks: totals.clicks,
+        spend: totals.spend.toFixed(2),
+        ctr: ctr.toFixed(2),
+        cpc: cpc.toFixed(2),
+        cpm: cpm.toFixed(2),
+      },
+    });
   }
 }
 
