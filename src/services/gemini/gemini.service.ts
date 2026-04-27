@@ -142,7 +142,7 @@ export class GeminiService {
       .join(', ');
 
     const primaryProduct = analysis.products[0];
-    const productDescription = primaryProduct
+    const productDescription = primaryProduct 
       ? `${primaryProduct.name}: ${primaryProduct.description}`
       : analysis.brand.name;
 
