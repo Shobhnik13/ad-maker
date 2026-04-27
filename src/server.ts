@@ -35,6 +35,7 @@ async function bootstrap(): Promise<void> {
 
   await mongoose.connect(config.mongoUri);
   logger.info('MongoDB connected');
+  logger.info('Gemini key loaded', { key: config.gemini.apiKey.slice(0, 8) + '...' + config.gemini.apiKey.slice(-4) });
 
   const app = createApp();
   const server = app.listen(config.port, () => {
