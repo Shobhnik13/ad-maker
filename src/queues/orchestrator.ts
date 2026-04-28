@@ -56,6 +56,6 @@ export async function tryQueuePublish(adId: string): Promise<void> {
     },
   };
 
-  await publishQueue.add('publish-campaign', jobData);
-  logger.info('Publish job queued', { adId, campaignId: jobData.internalCampaignId });
+  // await publishQueue.add('publish-campaign', jobData);
+  logger.info('SKIPPING PUBLISHING AS IT IS NOT IN THIS VERSION...', { adId, campaignId: jobData.internalCampaignId });
 }

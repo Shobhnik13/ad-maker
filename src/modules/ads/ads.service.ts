@@ -23,6 +23,7 @@ export class AdsService {
     if (!imageAdCopy) throw new NotFoundError('AdCopy', 'no ad copies in analysis');
 
     const primaryProduct = analysis.products[0];
+    const vi = analysis.visualIntelligence;
     const brandContext: BrandContext = {
       name: analysis.brand.name,
       tagline: analysis.brand.tagline,
@@ -38,6 +39,11 @@ export class AdsService {
         ...analysis.audience.interests.slice(0, 3),
         ...analysis.audience.demographics.slice(0, 2),
       ].filter(Boolean).join(', '),
+      productAppearance: vi?.productAppearance ?? null,
+      idealScene: vi?.idealScene ?? null,
+      customerProfile: vi?.customerProfile ?? null,
+      emotionalMood: vi?.emotionalMood ?? null,
+      settingKeywords: vi?.settingKeywords ?? [],
     };
 
     const imageJobs: GeneratedAd['imageJobs'] = [];

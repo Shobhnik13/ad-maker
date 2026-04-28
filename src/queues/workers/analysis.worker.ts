@@ -19,6 +19,7 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
   const analysis = await analysisService.create(url);
 
   const primaryProduct = analysis.products[0];
+  const vi = analysis.visualIntelligence;
   const brandContext: BrandContext = {
     name: analysis.brand.name,
     tagline: analysis.brand.tagline,
@@ -36,6 +37,11 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ]
       .filter(Boolean)
       .join(', '),
+    productAppearance: vi?.productAppearance ?? null,
+    idealScene: vi?.idealScene ?? null,
+    customerProfile: vi?.customerProfile ?? null,
+    emotionalMood: vi?.emotionalMood ?? null,
+    settingKeywords: vi?.settingKeywords ?? [],
   };
 
   const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];

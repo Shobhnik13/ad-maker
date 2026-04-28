@@ -31,6 +31,14 @@ export interface AdCopy {
   hashtags: string[];
 }
 
+export interface VisualIntelligence {
+  productAppearance: string;
+  idealScene: string;
+  customerProfile: string;
+  emotionalMood: string;
+  settingKeywords: string[];
+}
+
 export interface WebsiteAnalysis {
   id: string;
   url: string;
@@ -56,6 +64,7 @@ export interface WebsiteAnalysis {
   usps: string[];
   keywords: string[];
   adCopies: AdCopy[];
+  visualIntelligence?: VisualIntelligence;
 }
 
 export interface ImageJob {

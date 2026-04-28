@@ -18,6 +18,12 @@ export interface BrandContext {
   keywords: string[];
   primaryProduct: string | null;
   audience: string;
+  // Visual intelligence — what to actually show in the creative
+  productAppearance: string | null;
+  idealScene: string | null;
+  customerProfile: string | null;
+  emotionalMood: string | null;
+  settingKeywords: string[];
 }
 
 export interface ImageGenerationJobData {

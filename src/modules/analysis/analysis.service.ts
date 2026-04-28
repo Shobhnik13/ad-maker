@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { geminiService } from '../../services/gemini/gemini.service';
+import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { cacheService } from '../../services/cache/cache.service';
 import { validateUrl } from '../../utils/urlValidator';
 import { NotFoundError } from '../../errors/NotFoundError';
@@ -72,7 +72,7 @@ export class AnalysisService {
     }
 
     logger.info('Starting website analysis', { url });
-    const analysis = await geminiService.analyzeWebsite(url);
+    const analysis = await openaiAnalysisService.analyzeWebsite(url);
 
     await cacheService.set(`analysis:${analysis.id}`, analysis, ANALYSIS_TTL);
     logger.info('Analysis stored', { analysisId: analysis.id });

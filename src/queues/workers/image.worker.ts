@@ -2,7 +2,7 @@ import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
 import { launchRepository } from '../../repositories/launch.repository';
-import { geminiService } from '../../services/gemini/gemini.service';
+import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { saveImage } from '../../services/storage/storage.service';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
@@ -41,7 +41,7 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
   const description = adCopy.descriptions[0] ?? '';
   const brandContext = job.data.brandContext;
   const prompt = brandContext
-    ? await geminiService.generateImagePrompt(brandContext, { headline, description })
+    ? await openaiAnalysisService.generateImagePrompt(brandContext, { headline, description })
     : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
 
   const result = await openaiImageService.generateImage(prompt, {

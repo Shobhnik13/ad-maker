@@ -2,7 +2,7 @@ import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { falVideoService } from '../../services/fal/fal.video.service';
 import { launchRepository } from '../../repositories/launch.repository';
-import { geminiService } from '../../services/gemini/gemini.service';
+import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
@@ -22,7 +22,7 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
   logger.info('Starting video generation job', { adId, mock: config.mockGeneration });
   await launchRepository.updateStep(adId, 'video', { status: 'PROCESSING', startedAt: new Date() });
 
-  if (!config.mockGeneration) {
+  if (config.mockGeneration) {
     await sleep(3_000);
     const fakeUrl = `https://v3b.fal.media/files/b/0a97d719/nTydaHrqT5C8CscV9lix1_video.mp4`;
     await launchRepository.updateStep(adId, 'video', {
@@ -41,7 +41,7 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
   const duration = job.data.videoOptions.duration ?? 5;
   const brandContext = job.data.brandContext;
   const prompt = brandContext
-    ? await geminiService.generateVideoPrompt(brandContext, { headline, description }, duration)
+    ? await openaiAnalysisService.generateVideoPrompt(brandContext, { headline, description }, duration)
     : `Short commercial advertisement. ${headline}. ${description}. Dynamic camera movement, cinematic color grade, professional lighting. ${duration} seconds.`;
 
   let falRequestId: string;

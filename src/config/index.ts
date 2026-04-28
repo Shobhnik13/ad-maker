@@ -23,7 +23,7 @@ export const config = {
   },
 
   gemini: {
-    apiKey: requireEnv('GEMINI_API_KEY'),
+    apiKey: optionalEnv('GEMINI_API_KEY', ''),
     model: optionalEnv('GEMINI_MODEL', 'gemini-2.5-flash'),
   },
 
@@ -33,6 +33,7 @@ export const config = {
     apiKey: requireEnv('OPENAI_API_KEY'),
     imageModel: optionalEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
     imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'medium'),
+    analysisModel: optionalEnv('OPENAI_ANALYSIS_MODEL', 'gpt-4o-mini'),
   },
 
   fal: {
