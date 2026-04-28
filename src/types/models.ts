@@ -32,10 +32,10 @@ export interface AdCopy {
 }
 
 export interface VisualIntelligence {
-  productAppearance: string;
-  idealScene: string;
-  customerProfile: string;
-  emotionalMood: string;
+  productAppearance: string | null;
+  idealScene: string | null;
+  customerProfile: string | null;
+  emotionalMood: string | null;
   settingKeywords: string[];
 }
 

@@ -26,6 +26,14 @@ export const config = {
     apiKey: optionalEnv('PARALLEL_API_KEY', ''),
   },
 
+  serper: {
+    apiKey: optionalEnv('SERPER_API_KEY', ''),
+  },
+
+  apify: {
+    token: optionalEnv('APIFY_TOKEN', ''),
+  },
+
   mockGeneration: optionalEnv('MOCK_GENERATION', 'false') === 'true',
 
   openai: {

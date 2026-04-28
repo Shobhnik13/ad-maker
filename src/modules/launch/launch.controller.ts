@@ -1,8 +1,11 @@
 import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
+import { v4 as uuidv4 } from 'uuid';
 import { launchService } from './launch.service';
 import { launchRepository } from '../../repositories/launch.repository';
 import { metaInsightsService } from '../../services/meta/meta.insights.service';
+import { imageQueue } from '../../queues/image.queue';
+import { videoQueue } from '../../queues/video.queue';
 import { NotFoundError } from '../../errors/NotFoundError';
 import type { LaunchInput } from './launch.schema';
 
@@ -47,6 +50,25 @@ export class LaunchController {
         campaign: { status: steps.campaign.status },
       },
     });
+  }
+
+  async listStatuses(req: Request, res: Response): Promise<void> {
+    const userId = (req.query['userId'] as string) || undefined;
+    const statuses = await launchRepository.findAllStatuses(userId);
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const resolved = statuses.map((s) => {
+      const item = s as Record<string, unknown>;
+      if (Array.isArray(item.imageUrls)) {
+        item.imageUrls = (item.imageUrls as string[]).map((u) =>
+          u.startsWith('/') ? `${baseUrl}${u}` : u
+        );
+      }
+      if (typeof item.videoUrl === 'string' && item.videoUrl.startsWith('/')) {
+        item.videoUrl = `${baseUrl}${item.videoUrl}`;
+      }
+      return item;
+    });
+    res.json({ success: true, data: resolved });
   }
 
   async listLaunches(req: Request, res: Response): Promise<void> {
@@ -122,6 +144,72 @@ export class LaunchController {
         cpm: cpm.toFixed(2),
       },
     });
+  }
+
+  async generate(req: Request, res: Response): Promise<void> {
+    const id = req.params['id'] ?? '';
+    const launch = await launchRepository.findByAdId(id);
+    if (!launch) throw new NotFoundError('Launch', id);
+
+    if (launch.generationStatus !== 'AWAITING_PROMPT') {
+      res.status(StatusCodes.BAD_REQUEST).json({
+        success: false,
+        error: `Cannot generate: status is ${launch.generationStatus ?? 'PENDING'}`,
+      });
+      return;
+    }
+
+    const { imagePrompt, videoPrompt } = req.body as { imagePrompt?: string; videoPrompt?: string };
+    const finalImagePrompt = imagePrompt ?? launch.generatedImagePrompt ?? '';
+    const finalVideoPrompt = videoPrompt ?? launch.generatedVideoPrompt ?? '';
+
+    await launchRepository.saveFinalPromptsAndStart(id, finalImagePrompt, finalVideoPrompt);
+
+    const brandContext = launch.brandContext as import('../../types/jobs').BrandContext;
+    const adCopy = launch.adCopy;
+    const formats = launch.formats;
+
+    const includesImage = formats.includes('SINGLE_IMAGE');
+    const includesVideo = formats.includes('VIDEO');
+
+    if (includesImage && adCopy) {
+      const chainVideo = includesVideo;
+      const videoAdCopy = { format: 'VIDEO' as const, ...adCopy, ctas: adCopy.ctas as import('../../types/models').AdCopy['ctas'] };
+      await imageQueue.add(
+        'generate-image',
+        {
+          adId: id,
+          analysisId: id,
+          adCopy: { format: 'SINGLE_IMAGE', ...adCopy, ctas: adCopy.ctas as import('../../types/models').AdCopy['ctas'] },
+          brandContext,
+          finalPrompt: finalImagePrompt,
+          imageOptions: { width: 1024, height: 1024, numImages: 1, guidanceScale: 3.5 },
+          chainVideo,
+          videoJobData: chainVideo ? { adCopy: videoAdCopy, finalPrompt: finalVideoPrompt, videoOptions: { duration: 5, aspectRatio: '16:9' } } : undefined,
+        },
+        { jobId: uuidv4() }
+      );
+      await launchRepository.updateStep(id, 'image', { status: 'PENDING' });
+    }
+
+    if (includesVideo && !includesImage && adCopy) {
+      // Video-only — T2V directly
+      await videoQueue.add(
+        'generate-video',
+        {
+          adId: id,
+          analysisId: id,
+          adCopy: { format: 'VIDEO', ...adCopy, ctas: adCopy.ctas as import('../../types/models').AdCopy['ctas'] },
+          brandContext,
+          finalPrompt: finalVideoPrompt,
+          videoOptions: { duration: 5, aspectRatio: '16:9' },
+        },
+        { jobId: uuidv4() }
+      );
+      await launchRepository.updateStep(id, 'video', { status: 'PENDING' });
+    }
+
+    res.json({ success: true });
   }
 }
 

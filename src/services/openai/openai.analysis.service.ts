@@ -7,6 +7,15 @@ import { parallelService } from '../parallel/parallel.service';
 import type { WebsiteAnalysis, AdCopy, AdFormat, VisualIntelligence } from '../../types/models';
 import type { BrandContext } from '../../types/jobs';
 
+// GPT sometimes writes the string "null" instead of JSON null — strip it everywhere
+function clean(v: string | null | undefined): string | null {
+  if (!v || v === 'null' || v.trim() === '') return null;
+  return v.trim();
+}
+function cleanArr(arr: string[] | null | undefined): string[] {
+  return (arr ?? []).filter((v) => v && v !== 'null' && v.trim() !== '');
+}
+
 const TONE_VISUAL_MAP: Record<string, string> = {
   professional: 'clean corporate aesthetic, sharp focus, neutral tones, confident composition, premium office or studio setting',
   playful: 'vibrant saturated colors, dynamic angles, energetic composition, fun bright atmosphere, lifestyle moments',
@@ -167,11 +176,8 @@ RULES:
 }
 
 function buildImagePromptRequest(brand: BrandContext, adCopy: { headline: string; description: string }): string {
-  const colorInstruction = brand.primaryColor
-    ? `Brand color: ${brand.primaryColor} — use as dominant background, gradient, or accent block.`
-    : '';
   const competitorSection = brand.competitorInsights
-    ? `\nCOMPETITOR INTELLIGENCE:\n${brand.competitorInsights}\nIncorporate what's proven to work visually in this niche.\n`
+    ? `\nCOMPETITOR INTELLIGENCE:\n${brand.competitorInsights}\nIncorporate what's proven to convert in this niche.\n`
     : '';
 
   const isDigital =
@@ -180,41 +186,43 @@ function buildImagePromptRequest(brand: BrandContext, adCopy: { headline: string
       .toLowerCase()
       .match(/app|extension|software|digital|interface|dashboard|platform|saas|tool|browser/) !== null;
 
-  const adFormat = isDigital
-    ? 'device mockup advertisement — laptop or phone screen showing the product interface as the hero, crisp UI visible, clean graphic design composition'
-    : 'product poster advertisement — product is the dominant hero element, graphic design style, bold clean composition';
+  const productDesc = brand.productAppearance ?? brand.primaryProduct ?? brand.name;
+  const mood = brand.emotionalMood ?? 'genuinely pleased';
+  const lifestyle = brand.audienceLifestyle ?? 'everyday home or outdoor setting';
+  const customer = brand.customerProfile ?? 'a real person in their mid-20s to 40s';
 
-  return `You are a senior creative director generating a DALL-E prompt for a paid social media advertisement.
+  const ugcFormat = isDigital
+    ? `over-the-shoulder view of a phone or laptop screen showing ${productDesc} — screen is the focal point. ${lifestyle}, soft room light or subtle ring light reflection on screen.`
+    : `close-up of ${customer}'s hands holding ${productDesc} in a ${lifestyle}. Product is central, clearly visible, fills most of the frame.`;
 
-The result must look like a DESIGNED AD — a poster, banner, or product showcase — NOT lifestyle photography or a stock photo.
+  return `You are a UGC creative director generating a DALL-E prompt for an authentic user-generated content style ad image.
+
+The result must feel like a REAL PERSON captured a genuine candid moment — not a studio shoot, not a poster, not stock photography.
 
 BRAND BRIEF:
 Brand: ${brand.name}${brand.tagline ? ` — "${brand.tagline}"` : ''}
-Tone: ${brand.tone}
-${colorInstruction}
 Product: ${brand.primaryProduct ?? brand.name}
-Product appearance: ${brand.productAppearance ?? 'infer from brand context'}
-Ad scene: ${brand.idealScene ?? 'product prominently displayed as hero'}
-Emotional mood: ${brand.emotionalMood ?? 'confident'}
+Product appearance: ${productDesc}
+Emotional mood: ${mood}
+Audience lifestyle: ${lifestyle}
 USPs: ${brand.usps.slice(0, 3).join(' | ')}
 Ad headline: "${adCopy.headline}"
 Ad message: "${adCopy.description}"
 ${competitorSection}
-AD FORMAT: ${adFormat}
+UGC FORMAT: ${ugcFormat}
 
-WRITE ONE DALL-E PROMPT — 5 sentences:
-
-1. FORMAT + COMPOSITION: What type of designed ad (device mockup / product poster / split-screen comparison / UI showcase / flat lay), and how elements are arranged in the frame
-2. PRODUCT HERO: The product, interface, or result as the dominant visual — exact colors, what is shown on screen or displayed, any comparison or outcome elements (crossed-out prices, progress bars, before/after indicators — no readable text)
-3. BACKGROUND + DESIGN ELEMENTS: Clean graphic background (solid color block, soft gradient, or minimal abstract shape) with brand-tone color accents. No busy real-world scenes.
-4. LIGHTING + MOOD: Lighting direction and quality that matches the emotional mood — dramatic side light, soft diffused glow, or crisp studio light
-5. QUALITY TAG: End with "Professional digital advertisement design, graphic design quality, sharp clean edges, social media ad format, 4K render."
+WRITE ONE DALL-E PROMPT using this emotion-first framework:
+[${mood} candid moment] — [real person or hands interacting with ${productDesc}] in [authentic ${isDigital ? 'device/screen' : 'real-world'} environment], shot on iPhone, natural ${isDigital ? 'room light, subtle ring light reflection' : 'window light'}, slight grain, unposed, natural imperfections.
 
 HARD RULES:
-- NO generic lifestyle scenes with people sitting at laptops as the main subject
-- NO stock photography aesthetic — this must look like a designed ad
-- NO text, words, letters, numbers, logos, or readable signs anywhere
-- The product or its result must fill at least 50% of the frame
+- Shot on iPhone aesthetic — slight vignette, natural grain, not overly sharp or perfectly lit
+- Candid and unposed — looks like someone grabbed their phone to capture a genuine moment
+- NO studio lighting, NO professional photography backdrop, NO stock photo polish
+- NO text, words, letters, numbers, logos, or readable signs anywhere in frame
+- NO poster layout, NO graphic design elements, NO clean white backgrounds
+- Product must be clearly visible and the clear hero of the frame
+- Messy or real backgrounds are fine — imperfections add authenticity
+
 Return ONLY the prompt text.`;
 }
 
@@ -224,14 +232,27 @@ function buildVideoPromptRequest(brand: BrandContext, adCopy: { headline: string
     : '';
   const mid = Math.round(duration * 0.6);
 
+  const isDigital =
+    [brand.productAppearance, brand.primaryProduct, brand.name]
+      .join(' ')
+      .toLowerCase()
+      .match(/app|extension|software|digital|interface|dashboard|platform|saas|tool|browser/) !== null;
+
+  const productDesc = brand.productAppearance ?? brand.primaryProduct ?? brand.name;
+  const openingFrame = isDigital
+    ? `over-the-shoulder close-up of a phone or laptop screen showing ${productDesc}, real room environment`
+    : `person's hands holding ${productDesc} in a real everyday setting, natural light`;
+
   return `You are a UGC video director. Generate ONE Seedance video prompt for a ${duration}-second paid social ad.
 
 The video must feel like AUTHENTIC USER-GENERATED CONTENT — someone genuinely reacting to a real result or discovery. The PRODUCT or its OUTCOME is the visual star, not the person's lifestyle.
 
+OPENING FRAME: ${openingFrame}. The video starts from this exact scene — animate naturally and realistically from it. First motion is a subtle drift or reveal continuing from this frame.
+
 BRAND BRIEF:
 Brand: ${brand.name}${brand.tagline ? ` — "${brand.tagline}"` : ''}
 Product: ${brand.primaryProduct ?? brand.name}
-Product appearance: ${brand.productAppearance ?? 'infer from brand context'}
+Product appearance: ${productDesc}
 Mood: ${brand.emotionalMood ?? 'excited, authentic'}
 Pain points: ${brand.painPoints.slice(0, 2).join(', ')}
 Aspirations: ${brand.aspirations.slice(0, 2).join(', ')}
@@ -239,30 +260,32 @@ Headline: "${adCopy.headline}"
 Message: "${adCopy.description}"
 ${competitorSection}
 UGC RULES:
-- The product, interface, or RESULT is the hero — person reacts TO it, not around it
-- Handheld camera, slight natural shake, real everyday environment
+- Start motion naturally from the opening frame above
+- Slight camera shake throughout — one-handed filming style, natural drift
+- Real everyday environment, not studio
 - Quick cuts every 1-2 seconds — fast pacing
 - Opening hook in first 1 second — must stop the scroll cold
-- Emotion is genuine: surprise, excitement, disbelief at the result — NOT calm lifestyle
+- Rack focus from background to product for the money shot reveal
+- Emotion is genuine: surprise, excitement, disbelief — NOT calm lifestyle
 
 WRITE SHOT BY SHOT:
 
 SHOT 1 — HOOK (0–2s):
-[Person looks directly at camera with a strong reaction (shocked, excited, pointing) OR extreme close-up of product/screen revealing a dramatic result. Must be a scroll-stopper. No warm-up, no intro.]
+[Continue naturally from opening frame — slight camera drift reveals product dramatically OR person looks up from product directly at camera with strong reaction. Scroll-stopper. No warm-up.]
 
 SHOT 2 — THE PROBLEM (2–${Math.round(mid * 0.5)}s):
-[Quick before-state — relatable pain point shown visually. Frustrated look, bad alternative, or a familiar struggle. Handheld, real setting, fast cut.]
+[Quick before-state — relatable pain point shown visually. Frustrated look, bad alternative, familiar struggle. Handheld, real setting, fast cut.]
 
 SHOT 3 — PRODUCT/RESULT REVEAL (${Math.round(mid * 0.5)}–${mid}s):
-[The product or its outcome shown prominently — close-up of the interface, the result, the output, the transformation. Camera racks focus onto it. This is the money shot — hold it.]
+[The product or its outcome shown prominently — close-up of the interface, the result, the output, the transformation. Camera racks focus onto it. This is the money shot — hold it for 1 beat.]
 
 SHOT 4 — REACTION (${mid}–${duration - 2}s):
-[Person's raw emotional reaction to seeing the result — joy, disbelief, satisfaction. Quick cuts from multiple angles. The feeling of "I can't believe this works."]
+[Person's raw emotional reaction — joy, disbelief, satisfaction. Quick cuts from multiple angles. The feeling of "I can't believe this works."]
 
 CLOSING (${duration - 2}–${duration}s):
-[Person holds up product or points at screen, direct eye contact with camera, natural smile — implied strong recommendation. Camera settles for 1 beat.]
+[Person holds up product or points at screen, direct eye contact, natural smile — implied strong recommendation. Camera settles on product.]
 
-TECHNICAL: Handheld camera, ring light or natural window light, real room environment. Warm natural color grade. Fast cut rhythm. No text overlays. No studio backdrop.
+TECHNICAL: Handheld camera with slight natural shake, one-handed filming style. Ring light or natural window light. Real room environment. Warm natural color grade. Fast cut rhythm. No text overlays. No studio backdrop.
 
 Return ONLY the shot-by-shot prompt. No labels, no headers.`;
 }
@@ -325,46 +348,71 @@ export class OpenAIAnalysisService {
 
       // Flatten social proof into a highlight string for use in image prompts
       const spHighlight = [
-        raw.socialProof?.rating,
-        raw.socialProof?.stats?.[0],
-        raw.socialProof?.testimonialQuotes?.[0]?.slice(0, 80),
+        clean(raw.socialProof?.rating),
+        clean(raw.socialProof?.stats?.[0]),
+        clean(raw.socialProof?.testimonialQuotes?.[0]?.slice(0, 80)),
       ].filter(Boolean).join(' · ') || null;
 
       return {
         id: uuidv4(),
         url,
         createdAt: new Date().toISOString(),
-        brand: raw.brand,
+        brand: {
+          ...raw.brand,
+          name: clean(raw.brand.name) ?? raw.brand.name,
+          tagline: clean(raw.brand.tagline),
+          primaryColor: clean(raw.brand.primaryColor),
+        },
         products: (raw.products ?? []).map((p) => ({
           name: p.name,
           description: p.description,
-          keyFeatures: p.keyFeatures ?? [],
-          priceRange: p.priceRange ?? null,
+          keyFeatures: cleanArr(p.keyFeatures),
+          priceRange: clean(p.priceRange),
         })),
         audience: {
-          ageRange: raw.audience.ageRange,
-          interests: raw.audience.interests ?? [],
-          painPoints: raw.audience.painPoints ?? [],
-          demographics: raw.audience.demographics ?? [],
+          ageRange: clean(raw.audience.ageRange),
+          interests: cleanArr(raw.audience.interests),
+          painPoints: cleanArr(raw.audience.painPoints),
+          demographics: cleanArr(raw.audience.demographics),
         },
-        usps: raw.usps ?? [],
-        keywords: raw.keywords ?? [],
+        usps: cleanArr(raw.usps),
+        keywords: cleanArr(raw.keywords),
         adCopies,
-        visualIntelligence: raw.visualIntelligence,
-        // Extended fields stored in the raw analysis for use in BrandContext
+        visualIntelligence: raw.visualIntelligence
+          ? {
+              productAppearance: clean(raw.visualIntelligence.productAppearance),
+              idealScene: clean(raw.visualIntelligence.idealScene),
+              customerProfile: clean(raw.visualIntelligence.customerProfile),
+              emotionalMood: clean(raw.visualIntelligence.emotionalMood),
+              settingKeywords: cleanArr(raw.visualIntelligence.settingKeywords),
+            }
+          : undefined,
         _extended: {
-          brandVoice: raw.brand.brandVoice ?? null,
+          brandVoice: clean(raw.brand.brandVoice),
           socialProofHighlight: spHighlight,
-          ugcPotential: raw.ugcPotential ?? null,
+          ugcPotential: clean(raw.ugcPotential),
           offerMechanics: raw.offerMechanics ?? null,
-          emotionalHooks: raw.emotionalHooks ?? null,
-          competitorPositioning: raw.competitorPositioning ?? null,
-          audienceLifestyle: raw.audience.lifestyle ?? null,
-          audienceAspirations: raw.audience.aspirations ?? [],
-          audienceObjestions: raw.audience.objections ?? [],
-          productVisualAppearance: raw.products[0]?.visualAppearance ?? null,
-          productGuarantee: raw.products[0]?.guarantee ?? null,
-          ctaLanguage: raw.ctaLanguage ?? [],
+          emotionalHooks: raw.emotionalHooks
+            ? {
+                fearTriggers: cleanArr(raw.emotionalHooks.fearTriggers),
+                aspirationTriggers: cleanArr(raw.emotionalHooks.aspirationTriggers),
+                identityStatements: cleanArr(raw.emotionalHooks.identityStatements),
+                outcomeStatements: cleanArr(raw.emotionalHooks.outcomeStatements),
+              }
+            : null,
+          competitorPositioning: raw.competitorPositioning
+            ? {
+                competitors: cleanArr(raw.competitorPositioning.competitors),
+                differentiators: cleanArr(raw.competitorPositioning.differentiators),
+                targetedComparisons: cleanArr(raw.competitorPositioning.targetedComparisons),
+              }
+            : null,
+          audienceLifestyle: clean(raw.audience.lifestyle),
+          audienceAspirations: cleanArr(raw.audience.aspirations),
+          audienceObjestions: cleanArr(raw.audience.objections),
+          productVisualAppearance: clean(raw.products[0]?.visualAppearance),
+          productGuarantee: clean(raw.products[0]?.guarantee),
+          ctaLanguage: cleanArr(raw.ctaLanguage),
         },
       };
     } catch (err) {

@@ -71,6 +71,34 @@ class LaunchRepository {
     return Launch.find(query).sort({ createdAt: -1 }).lean<LaunchDocument[]>();
   }
 
+  async findAllStatuses(userId?: string): Promise<object[]> {
+    const query = userId ? { userId } : {};
+    const docs = await Launch.find(query)
+      .sort({ createdAt: -1 })
+      .select('adId campaignName url generationStatus createdAt steps.analysis.status steps.image.status steps.image.urls steps.video.status steps.video.url')
+      .lean();
+
+    return (docs as unknown as Record<string, unknown>[]).map((d) => {
+      const steps = d.steps as Record<string, Record<string, unknown>> | undefined;
+      const imageStep = steps?.image;
+      const videoStep = steps?.video;
+      return {
+        adId: d.adId,
+        campaignName: d.campaignName,
+        url: d.url,
+        generationStatus: d.generationStatus ?? 'PENDING',
+        createdAt: d.createdAt,
+        steps: {
+          analysis: steps?.analysis?.status ?? 'PENDING',
+          image: imageStep?.status ?? null,
+          video: videoStep?.status ?? null,
+        },
+        imageUrls: imageStep?.status === 'COMPLETED' ? (imageStep.urls ?? []) : [],
+        videoUrl: videoStep?.status === 'COMPLETED' ? (videoStep.url ?? null) : null,
+      };
+    });
+  }
+
   async updateStep(
     adId: string,
     step: 'analysis' | 'image' | 'video' | 'campaign',
@@ -95,6 +123,39 @@ class LaunchRepository {
         },
       }
     );
+  }
+
+  async saveGeneratedPrompts(adId: string, imagePrompt: string, videoPrompt: string): Promise<void> {
+    await Launch.updateOne(
+      { adId },
+      {
+        $set: {
+          generatedImagePrompt: imagePrompt,
+          generatedVideoPrompt: videoPrompt,
+          generationStatus: 'AWAITING_PROMPT',
+        },
+      }
+    );
+  }
+
+  async saveFinalPromptsAndStart(adId: string, imagePrompt: string, videoPrompt: string): Promise<void> {
+    await Launch.updateOne(
+      { adId },
+      {
+        $set: {
+          finalImagePrompt: imagePrompt,
+          finalVideoPrompt: videoPrompt,
+          generationStatus: 'GENERATING',
+        },
+      }
+    );
+  }
+
+  async setGenerationStatus(
+    adId: string,
+    status: 'PENDING' | 'AWAITING_PROMPT' | 'GENERATING' | 'DONE' | 'FAILED'
+  ): Promise<void> {
+    await Launch.updateOne({ adId }, { $set: { generationStatus: status } });
   }
 
   async updateMetaIds(adId: string, metaIds: MetaIds): Promise<void> {

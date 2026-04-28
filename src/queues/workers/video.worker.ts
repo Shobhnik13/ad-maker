@@ -40,9 +40,11 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
   const description = adCopy.descriptions[0] ?? '';
   const duration = job.data.videoOptions.duration ?? 5;
   const brandContext = job.data.brandContext;
-  const prompt = brandContext
-    ? await openaiAnalysisService.generateVideoPrompt(brandContext, { headline, description }, duration)
-    : `Short commercial advertisement. ${headline}. ${description}. Dynamic camera movement, cinematic color grade, professional lighting. ${duration} seconds.`;
+  const prompt = job.data.finalPrompt
+    ? job.data.finalPrompt
+    : brandContext
+      ? await openaiAnalysisService.generateVideoPrompt(brandContext, { headline, description }, duration)
+      : `Short commercial advertisement. ${headline}. ${description}. Dynamic camera movement, cinematic color grade, professional lighting. ${duration} seconds.`;
 
   let falRequestId: string;
   if (sourceImageUrl) {

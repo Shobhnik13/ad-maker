@@ -45,6 +45,11 @@ export interface LaunchDocument extends Document {
     hashtags: string[];
   };
   brandContext?: object;
+  generatedImagePrompt?: string | null;
+  generatedVideoPrompt?: string | null;
+  finalImagePrompt?: string | null;
+  finalVideoPrompt?: string | null;
+  generationStatus?: 'PENDING' | 'AWAITING_PROMPT' | 'GENERATING' | 'DONE' | 'FAILED';
   metaIds: {
     metaCampaignId: string | null;
     metaAdSetId: string | null;
@@ -120,6 +125,15 @@ const launchSchema = new Schema<LaunchDocument>(
       hashtags: [String],
     },
     brandContext: { type: Schema.Types.Mixed },
+    generatedImagePrompt: { type: String, default: null },
+    generatedVideoPrompt: { type: String, default: null },
+    finalImagePrompt: { type: String, default: null },
+    finalVideoPrompt: { type: String, default: null },
+    generationStatus: {
+      type: String,
+      enum: ['PENDING', 'AWAITING_PROMPT', 'GENERATING', 'DONE', 'FAILED'],
+      default: 'PENDING',
+    },
     metaIds: {
       metaCampaignId: { type: String, default: null },
       metaAdSetId: { type: String, default: null },

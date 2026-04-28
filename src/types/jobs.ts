@@ -41,11 +41,18 @@ export interface ImageGenerationJobData {
   analysisId: string;
   adCopy: AdCopy;
   brandContext: BrandContext;
+  finalPrompt?: string;
   imageOptions: {
     width: number;
     height: number;
     numImages: number;
     guidanceScale: number;
+  };
+  chainVideo?: boolean;
+  videoJobData?: {
+    adCopy: AdCopy;
+    finalPrompt: string;
+    videoOptions: { duration: 5 | 10 | 15; aspectRatio: '16:9' | '9:16' | '1:1' };
   };
 }
 
@@ -54,6 +61,7 @@ export interface VideoGenerationJobData {
   analysisId: string;
   adCopy: AdCopy;
   brandContext: BrandContext;
+  finalPrompt?: string;
   sourceImageUrl?: string;
   videoOptions: {
     duration: 5 | 10 | 15;

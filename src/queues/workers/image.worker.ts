@@ -1,9 +1,11 @@
 import { Worker } from 'bullmq';
+import { v4 as uuidv4 } from 'uuid';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
 import { launchRepository } from '../../repositories/launch.repository';
 import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { saveImage } from '../../services/storage/storage.service';
+import { videoQueue } from '../video.queue';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
@@ -40,9 +42,11 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
   const headline = adCopy.headlines[0] ?? adCopy.format;
   const description = adCopy.descriptions[0] ?? '';
   const brandContext = job.data.brandContext;
-  const prompt = brandContext
-    ? await openaiAnalysisService.generateImagePrompt(brandContext, { headline, description })
-    : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
+  const prompt = job.data.finalPrompt
+    ? job.data.finalPrompt
+    : brandContext
+      ? await openaiAnalysisService.generateImagePrompt(brandContext, { headline, description })
+      : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
 
   const result = await openaiImageService.generateImage(prompt, {
     numImages: job.data.imageOptions.numImages ?? 1,
@@ -64,6 +68,21 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
     completedAt: new Date(),
   });
   logger.info('Image generation completed', { adId, count: savedUrls.length });
+
+  if (job.data.chainVideo && job.data.videoJobData && savedUrls.length > 0) {
+    const { adCopy: videoAdCopy, finalPrompt: videoPrompt, videoOptions } = job.data.videoJobData;
+    await videoQueue.add('generate-video', {
+      adId,
+      analysisId: job.data.analysisId,
+      adCopy: videoAdCopy,
+      brandContext: job.data.brandContext,
+      finalPrompt: videoPrompt,
+      sourceImageUrl: savedUrls[0],
+      videoOptions,
+    }, { jobId: uuidv4() });
+    await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
+    logger.info('Chaining video job with I2V', { adId, sourceImageUrl: savedUrls[0] });
+  }
 
   await tryQueuePublish(adId);
 }
