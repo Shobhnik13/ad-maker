@@ -21,10 +21,9 @@ export const config = {
     port: parseInt(optionalEnv('REDIS_PORT', '6379'), 10),
     password: process.env['REDIS_PASSWORD'] || undefined,
   },
-
-  gemini: {
-    apiKey: optionalEnv('GEMINI_API_KEY', ''),
-    model: optionalEnv('GEMINI_MODEL', 'gemini-2.5-flash'),
+  
+  parallel: {
+    apiKey: optionalEnv('PARALLEL_API_KEY', ''),
   },
 
   mockGeneration: optionalEnv('MOCK_GENERATION', 'false') === 'true',

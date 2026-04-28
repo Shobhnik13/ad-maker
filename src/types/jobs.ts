@@ -24,6 +24,16 @@ export interface BrandContext {
   customerProfile: string | null;
   emotionalMood: string | null;
   settingKeywords: string[];
+  // Extended intelligence from deep analysis
+  brandVoice: string | null;
+  socialProofHighlight: string | null;
+  audienceLifestyle: string | null;
+  painPoints: string[];
+  aspirations: string[];
+  emotionalHooks: string[];      // fear triggers + aspiration triggers combined
+  offerHighlight: string | null; // e.g. "30-day money back guarantee"
+  competitorInsights: string | null; // filled after competitor ad scraping
+  ugcPotential: string | null;   // high | medium | low
 }
 
 export interface ImageGenerationJobData {

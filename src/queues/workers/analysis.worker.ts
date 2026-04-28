@@ -20,6 +20,22 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
 
   const primaryProduct = analysis.products[0];
   const vi = analysis.visualIntelligence;
+  const ext = analysis._extended;
+
+  // Combine emotional hooks from extended analysis into a flat list
+  const emotionalHooks = [
+    ...(ext?.emotionalHooks?.fearTriggers ?? []),
+    ...(ext?.emotionalHooks?.aspirationTriggers ?? []),
+    ...(ext?.emotionalHooks?.identityStatements ?? []),
+    ...(ext?.emotionalHooks?.outcomeStatements ?? []),
+  ].slice(0, 6);
+
+  // Best offer highlight to show in creative (guarantee > discount > shipping)
+  const offerHighlight =
+    ext?.offerMechanics?.guaranteeDetails ??
+    ext?.offerMechanics?.discountDetails ??
+    (ext?.offerMechanics?.hasFreeShipping ? ext.offerMechanics.freeShippingThreshold ?? 'Free shipping' : null);
+
   const brandContext: BrandContext = {
     name: analysis.brand.name,
     tagline: analysis.brand.tagline,
@@ -37,11 +53,20 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ]
       .filter(Boolean)
       .join(', '),
-    productAppearance: vi?.productAppearance ?? null,
+    productAppearance: vi?.productAppearance ?? ext?.productVisualAppearance ?? null,
     idealScene: vi?.idealScene ?? null,
     customerProfile: vi?.customerProfile ?? null,
     emotionalMood: vi?.emotionalMood ?? null,
     settingKeywords: vi?.settingKeywords ?? [],
+    brandVoice: ext?.brandVoice ?? null,
+    socialProofHighlight: ext?.socialProofHighlight ?? null,
+    audienceLifestyle: ext?.audienceLifestyle ?? null,
+    painPoints: analysis.audience.painPoints.slice(0, 4),
+    aspirations: ext?.audienceAspirations?.slice(0, 3) ?? [],
+    emotionalHooks,
+    offerHighlight,
+    competitorInsights: null,
+    ugcPotential: ext?.ugcPotential ?? null,
   };
 
   const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];

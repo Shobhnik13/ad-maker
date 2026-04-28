@@ -24,6 +24,7 @@ export class AdsService {
 
     const primaryProduct = analysis.products[0];
     const vi = analysis.visualIntelligence;
+    const ext = analysis._extended;
     const brandContext: BrandContext = {
       name: analysis.brand.name,
       tagline: analysis.brand.tagline,
@@ -39,11 +40,23 @@ export class AdsService {
         ...analysis.audience.interests.slice(0, 3),
         ...analysis.audience.demographics.slice(0, 2),
       ].filter(Boolean).join(', '),
-      productAppearance: vi?.productAppearance ?? null,
+      productAppearance: vi?.productAppearance ?? ext?.productVisualAppearance ?? null,
       idealScene: vi?.idealScene ?? null,
       customerProfile: vi?.customerProfile ?? null,
       emotionalMood: vi?.emotionalMood ?? null,
       settingKeywords: vi?.settingKeywords ?? [],
+      brandVoice: ext?.brandVoice ?? null,
+      socialProofHighlight: ext?.socialProofHighlight ?? null,
+      audienceLifestyle: ext?.audienceLifestyle ?? null,
+      painPoints: analysis.audience.painPoints.slice(0, 4),
+      aspirations: ext?.audienceAspirations?.slice(0, 3) ?? [],
+      emotionalHooks: [
+        ...(ext?.emotionalHooks?.fearTriggers ?? []),
+        ...(ext?.emotionalHooks?.aspirationTriggers ?? []),
+      ].slice(0, 6),
+      offerHighlight: ext?.offerMechanics?.guaranteeDetails ?? ext?.offerMechanics?.discountDetails ?? null,
+      competitorInsights: null,
+      ugcPotential: ext?.ugcPotential ?? null,
     };
 
     const imageJobs: GeneratedAd['imageJobs'] = [];

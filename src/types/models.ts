@@ -39,6 +39,38 @@ export interface VisualIntelligence {
   settingKeywords: string[];
 }
 
+export interface AnalysisExtended {
+  brandVoice: string | null;
+  socialProofHighlight: string | null;
+  ugcPotential: string | null;
+  offerMechanics: {
+    hasDiscount?: boolean;
+    discountDetails?: string;
+    hasGuarantee?: boolean;
+    guaranteeDetails?: string;
+    hasFreeShipping?: boolean;
+    freeShippingThreshold?: string;
+    urgencyLanguage?: string[];
+  } | null;
+  emotionalHooks: {
+    fearTriggers?: string[];
+    aspirationTriggers?: string[];
+    identityStatements?: string[];
+    outcomeStatements?: string[];
+  } | null;
+  competitorPositioning: {
+    competitors?: string[];
+    differentiators?: string[];
+    targetedComparisons?: string[];
+  } | null;
+  audienceLifestyle: string | null;
+  audienceAspirations: string[];
+  audienceObjestions: string[];
+  productVisualAppearance: string | null;
+  productGuarantee: string | null;
+  ctaLanguage: string[];
+}
+
 export interface WebsiteAnalysis {
   id: string;
   url: string;
@@ -65,6 +97,7 @@ export interface WebsiteAnalysis {
   keywords: string[];
   adCopies: AdCopy[];
   visualIntelligence?: VisualIntelligence;
+  _extended?: AnalysisExtended;
 }
 
 export interface ImageJob {
