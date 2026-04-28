@@ -1,5 +1,5 @@
 import { getRedis } from '../config/redis';
-import { publishQueue } from './publish.queue';
+// import { publishQueue } from './publish.queue';
 import { launchRepository } from '../repositories/launch.repository';
 import { logger } from '../config/logger';
 import type { MetaPublishJobData } from '../types/jobs';
