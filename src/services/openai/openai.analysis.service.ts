@@ -128,10 +128,11 @@ Return a JSON object with this EXACT structure (no markdown, no explanation, jus
     "outcomeStatements": ["result promised e.g. 'visible results in 7 days'", "outcome 2"]
   },
   "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
+  "ugcPotential": "high | medium | low — infer from: presence of customer testimonials, social media mentions (TikTok/Instagram/Reddit), viral product claims, before/after results, relatable everyday use cases, community signals on the page",
   "visualIntelligence": {
-    "productAppearance": "hyper-precise visual description of the product — exact colors, materials, shape, size, packaging, texture. If service, describe what the outcome/result looks like visually.",
-    "idealScene": "the single most compelling scene for an ad — exactly where is the product, what is happening, time of day, environment. Be extremely specific, not generic. e.g. 'A matte black supplement bottle on a marble bathroom counter at 7am, condensation on a water glass nearby, morning light cutting through blinds'",
-    "customerProfile": "precise visual description of the ideal customer in the ad — apparent age, style, clothing, activity, facial expression, where they are. e.g. 'A 28-year-old woman in oversized cream knitwear, messy bun, sitting cross-legged on a cream linen sofa, laptop open, relaxed expression'",
+    "productAppearance": "hyper-precise visual description of the product — exact colors, materials, shape, size, packaging, texture. If digital/software, describe what the interface, dashboard, or output looks like on screen.",
+    "idealScene": "the single most compelling AD SCENE — focused on the PRODUCT or its RESULT as the hero, not the person. Describe what the product looks like in use or as a showcase. e.g. 'A browser extension popup showing two flight prices side by side — $340 crossed out in red, $189 highlighted in green — on a clean laptop screen against a dark background' or 'A matte black supplement bottle on a marble counter, morning light, no person'",
+    "customerProfile": "precise visual description of the ideal customer for UGC reaction shots — apparent age, style, clothing, expression, what they are reacting TO. e.g. 'A 28-year-old woman in casual clothes, eyes wide with pleasant surprise, looking at her phone screen showing a deal'",
     "emotionalMood": "the single emotional state the viewer should feel — one precise phrase. e.g. 'quietly confident and in control'",
     "settingKeywords": ["specific environment", "lighting style", "time of day", "texture/material in scene"]
   },
@@ -166,99 +167,104 @@ RULES:
 }
 
 function buildImagePromptRequest(brand: BrandContext, adCopy: { headline: string; description: string }): string {
-  const visualStyle = TONE_VISUAL_MAP[brand.tone] ?? TONE_VISUAL_MAP['professional']!;
   const colorInstruction = brand.primaryColor
-    ? `Brand primary color: ${brand.primaryColor} — integrate as a dominant accent (props, background element, clothing accent, lighting tint).`
+    ? `Brand color: ${brand.primaryColor} — use as dominant background, gradient, or accent block.`
     : '';
   const competitorSection = brand.competitorInsights
-    ? `\nCOMPETITOR INTELLIGENCE (what's working in this niche):\n${brand.competitorInsights}\nIncorporate these proven patterns into the visual concept.\n`
+    ? `\nCOMPETITOR INTELLIGENCE:\n${brand.competitorInsights}\nIncorporate what's proven to work visually in this niche.\n`
     : '';
 
-  return `You are a world-class commercial photographer and art director creating a DALL-E image prompt for a paid social ad.
+  const isDigital =
+    [brand.productAppearance, brand.primaryProduct, brand.name]
+      .join(' ')
+      .toLowerCase()
+      .match(/app|extension|software|digital|interface|dashboard|platform|saas|tool|browser/) !== null;
+
+  const adFormat = isDigital
+    ? 'device mockup advertisement — laptop or phone screen showing the product interface as the hero, crisp UI visible, clean graphic design composition'
+    : 'product poster advertisement — product is the dominant hero element, graphic design style, bold clean composition';
+
+  return `You are a senior creative director generating a DALL-E prompt for a paid social media advertisement.
+
+The result must look like a DESIGNED AD — a poster, banner, or product showcase — NOT lifestyle photography or a stock photo.
 
 BRAND BRIEF:
 Brand: ${brand.name}${brand.tagline ? ` — "${brand.tagline}"` : ''}
-Brand voice: ${brand.brandVoice ?? brand.tone}
-Tone & visual style: ${brand.tone} — ${visualStyle}
+Tone: ${brand.tone}
 ${colorInstruction}
 Product: ${brand.primaryProduct ?? brand.name}
-Product appearance: ${brand.productAppearance ?? 'not specified — infer from brand context'}
-Ideal ad scene: ${brand.idealScene ?? 'product in its natural use context'}
-Customer profile: ${brand.customerProfile ?? 'target audience'}
-Emotional mood: ${brand.emotionalMood ?? 'brand-appropriate'}
-Setting: ${brand.settingKeywords.length > 0 ? brand.settingKeywords.join(', ') : 'brand-appropriate'}
+Product appearance: ${brand.productAppearance ?? 'infer from brand context'}
+Ad scene: ${brand.idealScene ?? 'product prominently displayed as hero'}
+Emotional mood: ${brand.emotionalMood ?? 'confident'}
 USPs: ${brand.usps.slice(0, 3).join(' | ')}
-Social proof: ${brand.socialProofHighlight ?? 'not specified'}
 Ad headline: "${adCopy.headline}"
 Ad message: "${adCopy.description}"
 ${competitorSection}
-WRITE ONE DALL-E PROMPT — exactly 6-8 sentences in this order:
+AD FORMAT: ${adFormat}
 
-1. SUBJECT + FRAMING: Exact subject, composition rule, framing (close-up / medium / wide), position in frame
-2. PRODUCT DETAIL: Precise visual description matching product appearance — color, material, texture, finish
-3. SCENE + ENVIRONMENT: Hyper-specific setting matching idealScene — surfaces, props, background depth, negative space
-4. HUMAN ELEMENT: Person matching customer profile — clothing, pose, expression, skin, hair, what they're doing (or omit if product-only)
-5. LIGHTING: Exact lighting setup — direction, quality, source (window / reflector / ring / strobe), shadows
-6. CAMERA: Lens, aperture, depth of field, angle, any camera movement implied in still
-7. COLOR GRADE: Tone, saturation, contrast, temperature to match emotional mood and brand color
-8. QUALITY TAG: End with "Commercial advertising photography, social media format, 4K, ultra-sharp, award-winning."
+WRITE ONE DALL-E PROMPT — 5 sentences:
+
+1. FORMAT + COMPOSITION: What type of designed ad (device mockup / product poster / split-screen comparison / UI showcase / flat lay), and how elements are arranged in the frame
+2. PRODUCT HERO: The product, interface, or result as the dominant visual — exact colors, what is shown on screen or displayed, any comparison or outcome elements (crossed-out prices, progress bars, before/after indicators — no readable text)
+3. BACKGROUND + DESIGN ELEMENTS: Clean graphic background (solid color block, soft gradient, or minimal abstract shape) with brand-tone color accents. No busy real-world scenes.
+4. LIGHTING + MOOD: Lighting direction and quality that matches the emotional mood — dramatic side light, soft diffused glow, or crisp studio light
+5. QUALITY TAG: End with "Professional digital advertisement design, graphic design quality, sharp clean edges, social media ad format, 4K render."
 
 HARD RULES:
-- NO text, words, letters, numbers, logos, watermarks, or signs in the image
-- This image must be instantly identifiable as an ad for THIS specific brand
-- Do not write generic descriptions that could apply to any company
+- NO generic lifestyle scenes with people sitting at laptops as the main subject
+- NO stock photography aesthetic — this must look like a designed ad
+- NO text, words, letters, numbers, logos, or readable signs anywhere
+- The product or its result must fill at least 50% of the frame
 Return ONLY the prompt text.`;
 }
 
 function buildVideoPromptRequest(brand: BrandContext, adCopy: { headline: string; description: string }, duration: number): string {
-  const visualStyle = TONE_VISUAL_MAP[brand.tone] ?? TONE_VISUAL_MAP['professional']!;
   const competitorSection = brand.competitorInsights
     ? `\nCOMPETITOR VIDEO INTELLIGENCE:\n${brand.competitorInsights}\n`
     : '';
   const mid = Math.round(duration * 0.6);
 
-  return `You are a UGC video director and cinematographer. Generate ONE Seedance video prompt for a ${duration}-second paid social ad.
+  return `You are a UGC video director. Generate ONE Seedance video prompt for a ${duration}-second paid social ad.
+
+The video must feel like AUTHENTIC USER-GENERATED CONTENT — someone genuinely reacting to a real result or discovery. The PRODUCT or its OUTCOME is the visual star, not the person's lifestyle.
 
 BRAND BRIEF:
 Brand: ${brand.name}${brand.tagline ? ` — "${brand.tagline}"` : ''}
-Tone: ${brand.tone} — ${visualStyle}
 Product: ${brand.primaryProduct ?? brand.name}
 Product appearance: ${brand.productAppearance ?? 'infer from brand context'}
-Scene: ${brand.idealScene ?? 'product in natural use context'}
-Customer: ${brand.customerProfile ?? 'target audience'}
-Mood: ${brand.emotionalMood ?? 'authentic, real'}
+Mood: ${brand.emotionalMood ?? 'excited, authentic'}
+Pain points: ${brand.painPoints.slice(0, 2).join(', ')}
+Aspirations: ${brand.aspirations.slice(0, 2).join(', ')}
 Headline: "${adCopy.headline}"
 Message: "${adCopy.description}"
 ${competitorSection}
-UGC STYLE REQUIREMENTS:
-- Camera: handheld, slight natural movement — NOT locked-off tripod studio
-- Setting: real-life environment — kitchen, bathroom, outdoors, gym, bedroom — NOT white studio
-- Person: matches customer profile exactly — casual clothing, natural makeup, authentic expression
-- Lighting: natural window light OR ring light — NOT professional softboxes or studio strobes
-- Pacing: quick cuts every 1-2 seconds
-- Opening hook: person speaks directly to camera OR product shown in real hands within 1 second
-- Authenticity: slightly imperfect — real life, not a TV commercial
+UGC RULES:
+- The product, interface, or RESULT is the hero — person reacts TO it, not around it
+- Handheld camera, slight natural shake, real everyday environment
+- Quick cuts every 1-2 seconds — fast pacing
+- Opening hook in first 1 second — must stop the scroll cold
+- Emotion is genuine: surprise, excitement, disbelief at the result — NOT calm lifestyle
 
 WRITE SHOT BY SHOT:
 
 SHOT 1 — HOOK (0–2s):
-[Exact action + camera position + environment. Must stop the scroll. Person speaks hook line or product appears dramatically in hand.]
+[Person looks directly at camera with a strong reaction (shocked, excited, pointing) OR extreme close-up of product/screen revealing a dramatic result. Must be a scroll-stopper. No warm-up, no intro.]
 
-SHOT 2 — PROBLEM/SETUP (2–${Math.round(mid * 0.5)}s):
-[Pain point or before-state shown. Handheld follow. What is the person experiencing?]
+SHOT 2 — THE PROBLEM (2–${Math.round(mid * 0.5)}s):
+[Quick before-state — relatable pain point shown visually. Frustrated look, bad alternative, or a familiar struggle. Handheld, real setting, fast cut.]
 
-SHOT 3 — PRODUCT MOMENT (${Math.round(mid * 0.5)}–${mid}s):
-[Product introduced in natural context. Close-up in hand, real environment. Camera racks focus to product.]
+SHOT 3 — PRODUCT/RESULT REVEAL (${Math.round(mid * 0.5)}–${mid}s):
+[The product or its outcome shown prominently — close-up of the interface, the result, the output, the transformation. Camera racks focus onto it. This is the money shot — hold it.]
 
-SHOT 4 — BENEFIT/RESULT (${mid}–${duration - 2}s):
-[Outcome or transformation shown. Person's reaction. Real emotion. Quick cuts of result.]
+SHOT 4 — REACTION (${mid}–${duration - 2}s):
+[Person's raw emotional reaction to seeing the result — joy, disbelief, satisfaction. Quick cuts from multiple angles. The feeling of "I can't believe this works."]
 
-CLOSING SHOT (${duration - 2}–${duration}s):
-[Product on surface or in hand. Camera settles. Clean brand moment.]
+CLOSING (${duration - 2}–${duration}s):
+[Person holds up product or points at screen, direct eye contact with camera, natural smile — implied strong recommendation. Camera settles for 1 beat.]
 
-TECHNICAL: ${visualStyle}. Natural color grade, slightly warm. Fast-paced editing rhythm. No text overlays. No logos.
+TECHNICAL: Handheld camera, ring light or natural window light, real room environment. Warm natural color grade. Fast cut rhythm. No text overlays. No studio backdrop.
 
-Return ONLY the shot-by-shot prompt text. No labels, no headers.`;
+Return ONLY the shot-by-shot prompt. No labels, no headers.`;
 }
 
 export class OpenAIAnalysisService {
@@ -299,6 +305,7 @@ export class OpenAIAnalysisService {
         emotionalHooks?: { fearTriggers?: string[]; aspirationTriggers?: string[]; identityStatements?: string[]; outcomeStatements?: string[] };
         keywords: string[];
         visualIntelligence?: VisualIntelligence;
+        ugcPotential?: string;
         competitorPositioning?: { competitors?: string[]; differentiators?: string[]; targetedComparisons?: string[] };
         ctaLanguage?: string[];
         SINGLE_IMAGE: { headlines: string[]; descriptions: string[]; ctas: string[]; hashtags: string[] };
@@ -348,7 +355,7 @@ export class OpenAIAnalysisService {
         _extended: {
           brandVoice: raw.brand.brandVoice ?? null,
           socialProofHighlight: spHighlight,
-          ugcPotential: null, // enriched later from competitor data
+          ugcPotential: raw.ugcPotential ?? null,
           offerMechanics: raw.offerMechanics ?? null,
           emotionalHooks: raw.emotionalHooks ?? null,
           competitorPositioning: raw.competitorPositioning ?? null,

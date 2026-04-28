@@ -18,6 +18,21 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
 
   const analysis = await analysisService.create(url);
 
+  // logger.info('[ANALYSIS] Raw extended fields', {
+  //   adId,
+  //   brandVoice: analysis._extended?.brandVoice,
+  //   socialProofHighlight: analysis._extended?.socialProofHighlight,
+  //   offerMechanics: analysis._extended?.offerMechanics,
+  //   emotionalHooks: analysis._extended?.emotionalHooks,
+  //   audienceLifestyle: analysis._extended?.audienceLifestyle,
+  //   audienceAspirations: analysis._extended?.audienceAspirations,
+  //   competitorPositioning: analysis._extended?.competitorPositioning,
+  //   productVisualAppearance: analysis._extended?.productVisualAppearance,
+  //   productGuarantee: analysis._extended?.productGuarantee,
+  //   ugcPotential: analysis._extended?.ugcPotential,
+  //   visualIntelligence: analysis.visualIntelligence,
+  // });
+
   const primaryProduct = analysis.products[0];
   const vi = analysis.visualIntelligence;
   const ext = analysis._extended;
@@ -69,6 +84,8 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ugcPotential: ext?.ugcPotential ?? null,
   };
 
+  logger.info('[ANALYSIS] BrandContext built', { adId, brandContext });
+
   const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];
   const videoAdCopy = analysis.adCopies.find((c) => c.format === 'VIDEO') ?? analysis.adCopies[0];
   const includesImage = formats.includes('SINGLE_IMAGE');
@@ -80,6 +97,8 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ctas: imageAdCopy?.ctas ?? videoAdCopy?.ctas ?? [],
     hashtags: imageAdCopy?.hashtags ?? videoAdCopy?.hashtags ?? [],
   };
+
+  logger.info('[ANALYSIS] Ad copies selected', { adId, imageAdCopy, videoAdCopy });
 
   await launchRepository.saveAnalysisResult(adId, adCopyData, brandContext);
 
