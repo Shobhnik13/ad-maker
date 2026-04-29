@@ -142,9 +142,9 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
       const chainVideo = includesVideo && !!videoAdCopy && !!videoPrompt;
       await imageQueue.add('generate-image', {
         adId, analysisId: analysis.id, adCopy: imageAdCopy, brandContext, finalPrompt: imagePrompt,
-        imageOptions: { width: 1024, height: 1024, numImages: imageOptions.numImages, guidanceScale: 3.5 },
+        imageOptions: { width: 1024, height: 1536, numImages: imageOptions.numImages, guidanceScale: 3.5 },
         chainVideo,
-        videoJobData: chainVideo ? { adCopy: videoAdCopy!, finalPrompt: videoPrompt!, videoOptions: { duration: 5, aspectRatio: '16:9' } } : undefined,
+        videoJobData: chainVideo ? { adCopy: videoAdCopy!, finalPrompt: videoPrompt!, videoOptions: { duration: 10, aspectRatio: '9:16' } } : undefined,
       }, { jobId: uuidv4() });
       await launchRepository.updateStep(adId, 'image', { status: 'PENDING' });
       if (chainVideo) logger.info('[GENERATION] Video chained after image (I2V)', { adId });
@@ -154,7 +154,7 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
       // Video-only campaign — use T2V directly
       await videoQueue.add('generate-video', {
         adId, analysisId: analysis.id, adCopy: videoAdCopy, brandContext, finalPrompt: videoPrompt,
-        videoOptions: { duration: 5, aspectRatio: '16:9' },
+        videoOptions: { duration: 10, aspectRatio: '9:16' },
       }, { jobId: uuidv4() });
       await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
     }

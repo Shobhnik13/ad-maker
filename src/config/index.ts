@@ -39,7 +39,7 @@ export const config = {
   openai: {
     apiKey: requireEnv('OPENAI_API_KEY'),
     imageModel: optionalEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
-    imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'medium'),
+    imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'high'),
     analysisModel: optionalEnv('OPENAI_ANALYSIS_MODEL', 'gpt-4o-mini'),
   },
 

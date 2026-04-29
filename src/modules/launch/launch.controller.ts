@@ -183,9 +183,9 @@ export class LaunchController {
           adCopy: { format: 'SINGLE_IMAGE', ...adCopy, ctas: adCopy.ctas as import('../../types/models').AdCopy['ctas'] },
           brandContext,
           finalPrompt: finalImagePrompt,
-          imageOptions: { width: 1024, height: 1024, numImages: 1, guidanceScale: 3.5 },
+          imageOptions: { width: 1024, height: 1536, numImages: 3, guidanceScale: 3.5 },
           chainVideo,
-          videoJobData: chainVideo ? { adCopy: videoAdCopy, finalPrompt: finalVideoPrompt, videoOptions: { duration: 5, aspectRatio: '16:9' } } : undefined,
+          videoJobData: chainVideo ? { adCopy: videoAdCopy, finalPrompt: finalVideoPrompt, videoOptions: { duration: 10, aspectRatio: '9:16' } } : undefined,
         },
         { jobId: uuidv4() }
       );
@@ -202,7 +202,7 @@ export class LaunchController {
           adCopy: { format: 'VIDEO', ...adCopy, ctas: adCopy.ctas as import('../../types/models').AdCopy['ctas'] },
           brandContext,
           finalPrompt: finalVideoPrompt,
-          videoOptions: { duration: 5, aspectRatio: '16:9' },
+          videoOptions: { duration: 10, aspectRatio: '9:16' },
         },
         { jobId: uuidv4() }
       );

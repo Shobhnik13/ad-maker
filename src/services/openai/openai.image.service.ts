@@ -29,9 +29,8 @@ export class OpenAIImageService {
         model: config.openai.imageModel,
         prompt,
         n: options.numImages ?? 1,
-        size: options.size ?? '1024x1024',
+        size: options.size ?? '1024x1536',
         quality: config.openai.imageQuality,
-
       });
 
       const data: Array<{ b64_json?: string; url?: string }> = raw?.data ?? [];

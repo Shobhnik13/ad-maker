@@ -44,7 +44,7 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
     ? job.data.finalPrompt
     : brandContext
       ? await openaiAnalysisService.generateVideoPrompt(brandContext, { headline, description }, duration)
-      : `Short commercial advertisement. ${headline}. ${description}. Dynamic camera movement, cinematic color grade, professional lighting. ${duration} seconds.`;
+      : `${duration}-second vertical 9:16 TikTok-style UGC ad. Creator looks at camera excited — "${headline}". ${description}. Handheld iPhone filming, real home environment, ring light. Quick cuts. Upbeat electronic pop background music 120 BPM, clear American English voiceover audible above music. No text overlays, no studio backdrop.`;
 
   let falRequestId: string;
   if (sourceImageUrl) {

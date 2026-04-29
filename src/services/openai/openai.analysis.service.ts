@@ -230,7 +230,6 @@ function buildVideoPromptRequest(brand: BrandContext, adCopy: { headline: string
   const competitorSection = brand.competitorInsights
     ? `\nCOMPETITOR VIDEO INTELLIGENCE:\n${brand.competitorInsights}\n`
     : '';
-  const mid = Math.round(duration * 0.6);
 
   const isDigital =
     [brand.productAppearance, brand.primaryProduct, brand.name]
@@ -239,55 +238,97 @@ function buildVideoPromptRequest(brand: BrandContext, adCopy: { headline: string
       .match(/app|extension|software|digital|interface|dashboard|platform|saas|tool|browser/) !== null;
 
   const productDesc = brand.productAppearance ?? brand.primaryProduct ?? brand.name;
+  const mood = brand.emotionalMood ?? 'excited and genuinely surprised';
+  const painPoint = brand.painPoints[0] ?? 'a common frustrating problem';
+  const aspiration = brand.aspirations[0] ?? 'a better result';
   const openingFrame = isDigital
-    ? `over-the-shoulder close-up of a phone or laptop screen showing ${productDesc}, real room environment`
-    : `person's hands holding ${productDesc} in a real everyday setting, natural light`;
+    ? `over-the-shoulder close-up of a phone or laptop screen showing ${productDesc}, real room setting`
+    : `person's hands holding ${productDesc} in a real everyday setting`;
 
-  return `You are a UGC video director. Generate ONE Seedance video prompt for a ${duration}-second paid social ad.
+  // Timing breakpoints
+  const hookEnd = 2;
+  const problemEnd = Math.round(duration * 0.3);
+  const revealEnd = Math.round(duration * 0.6);
+  const reactionEnd = duration - 2;
 
-The video must feel like AUTHENTIC USER-GENERATED CONTENT — someone genuinely reacting to a real result or discovery. The PRODUCT or its OUTCOME is the visual star, not the person's lifestyle.
+  return `You are a professional UGC ad script writer and TikTok/Instagram Reels creative director. Generate ONE complete Seedance video generation prompt for a ${duration}-second vertical social media ad.
 
-OPENING FRAME: ${openingFrame}. The video starts from this exact scene — animate naturally and realistically from it. First motion is a subtle drift or reveal continuing from this frame.
+This must look and sound EXACTLY like a high-performing organic TikTok or Instagram Reel made by a real content creator — not a polished brand video. Raw, genuine, relatable, and scroll-stopping.
 
-BRAND BRIEF:
+═══════════════════════════════════
+BRAND BRIEF
+═══════════════════════════════════
 Brand: ${brand.name}${brand.tagline ? ` — "${brand.tagline}"` : ''}
 Product: ${brand.primaryProduct ?? brand.name}
 Product appearance: ${productDesc}
-Mood: ${brand.emotionalMood ?? 'excited, authentic'}
-Pain points: ${brand.painPoints.slice(0, 2).join(', ')}
-Aspirations: ${brand.aspirations.slice(0, 2).join(', ')}
+Mood/energy: ${mood}
+Pain point being solved: ${painPoint}
+Aspiration/outcome: ${aspiration}
 Headline: "${adCopy.headline}"
-Message: "${adCopy.description}"
+Core message: "${adCopy.description}"
 ${competitorSection}
-UGC RULES:
-- Start motion naturally from the opening frame above
-- Slight camera shake throughout — one-handed filming style, natural drift
-- Real everyday environment, not studio
-- Quick cuts every 1-2 seconds — fast pacing
-- Opening hook in first 1 second — must stop the scroll cold
-- Rack focus from background to product for the money shot reveal
-- Emotion is genuine: surprise, excitement, disbelief — NOT calm lifestyle
+═══════════════════════════════════
+FORMAT
+═══════════════════════════════════
+- VERTICAL 9:16 — framed for phone screens, TikTok/Reels/Stories
+- OPENING FRAME: ${openingFrame} — video begins here and animates naturally from this exact scene
+- Handheld iPhone-style shooting: slight natural shake, occasional reframe, one-handed hold
+- Real environment: bedroom, kitchen counter, home desk, or everyday outdoor setting
+- Lighting: ring light OR natural window light — warm and flattering but NOT studio perfect
+- Color grade: warm, slightly desaturated, natural — like an iPhone video, not a film production
+- Fast cut rhythm: every 1.5–2 seconds maximum
+- NO studio backdrop, NO professional film lighting, NO text overlays, NO logos
 
-WRITE SHOT BY SHOT:
+═══════════════════════════════════
+SHOT-BY-SHOT VISUAL DIRECTION
+═══════════════════════════════════
 
-SHOT 1 — HOOK (0–2s):
-[Continue naturally from opening frame — slight camera drift reveals product dramatically OR person looks up from product directly at camera with strong reaction. Scroll-stopper. No warm-up.]
+[0–${hookEnd}s] HOOK — SCROLL STOPPER:
+Starting from the opening frame above. Creator looks DIRECTLY into the lens with wide eyes, pointing at the product or holding it up close to camera. Expression: shocked, delighted, "you need to see this right now." OR extreme close-up of the product/screen revealing an impressive result — camera quickly pulls back to reveal the full picture. NO warm-up, no intro, no "hey guys." First frame must make someone stop scrolling.
 
-SHOT 2 — THE PROBLEM (2–${Math.round(mid * 0.5)}s):
-[Quick before-state — relatable pain point shown visually. Frustrated look, bad alternative, familiar struggle. Handheld, real setting, fast cut.]
+[${hookEnd}–${problemEnd}s] THE PROBLEM — RELATABLE PAIN POINT:
+Quick handheld shot of the before-state. Creator shows the frustrating old way — a bad product, a cluttered screen, a failed attempt, an annoying process. Their expression: exasperated, tired, fed up. Real setting, real mess, real energy. Fast cut. This is the moment the viewer nods "yes, that's me."
 
-SHOT 3 — PRODUCT/RESULT REVEAL (${Math.round(mid * 0.5)}–${mid}s):
-[The product or its outcome shown prominently — close-up of the interface, the result, the output, the transformation. Camera racks focus onto it. This is the money shot — hold it for 1 beat.]
+[${problemEnd}–${revealEnd}s] PRODUCT REVEAL — THE MONEY SHOT:
+Cut to product front and center. Creator holds it up or shows the screen — camera slowly racks focus from blurry background to razor-sharp product detail. HOLD this for 1.5 seconds. The viewer's eye goes exactly here. Then: 2-3 fast B-roll cuts showing different angles, the key feature, or the result/output of using the product. Each cut under 2 seconds. This is the WOW moment.
 
-SHOT 4 — REACTION (${mid}–${duration - 2}s):
-[Person's raw emotional reaction — joy, disbelief, satisfaction. Quick cuts from multiple angles. The feeling of "I can't believe this works."]
+[${revealEnd}–${reactionEnd}s] REACTION + PROOF:
+Creator's face — genuine disbelief shifting to pure joy. Mouth open, laughing, shaking head like "I can't believe this." Quick cut to the result again (product in use, outcome visible). Back to face. Maybe a chef's kiss or thumbs up. The kind of reaction that makes a viewer trust this is real and want what they have.
 
-CLOSING (${duration - 2}–${duration}s):
-[Person holds up product or points at screen, direct eye contact, natural smile — implied strong recommendation. Camera settles on product.]
+[${reactionEnd}–${duration}s] CLOSING — SOFT CTA:
+Creator looks directly at camera, casual warm smile, holds product at chest level or points at phone/screen. Relaxed confidence. Like they're telling their best friend about something they found. Camera settles, slight natural sway. The implied message: "seriously, just get it."
 
-TECHNICAL: Handheld camera with slight natural shake, one-handed filming style. Ring light or natural window light. Real room environment. Warm natural color grade. Fast cut rhythm. No text overlays. No studio backdrop.
+═══════════════════════════════════
+AUDIO DIRECTION — CRITICAL
+═══════════════════════════════════
+LANGUAGE: English (American accent, clear and natural)
 
-Return ONLY the shot-by-shot prompt. No labels, no headers.`;
+BACKGROUND MUSIC:
+Upbeat trending electronic/pop instrumental. Think TikTok viral background music energy — punchy, rhythmic, modern. Tempo 118–128 BPM. Starts at moderate volume, ducks slightly under speech so voice is always dominant and crystal clear. NOT elevator music, NOT generic stock music. Energetic but not overwhelming.
+
+CREATOR VOICEOVER / ON-CAMERA SPEECH:
+Person speaks in clear, natural American English. Conversational, genuine, NOT scripted-sounding. Excited and warm — like texting a friend about something they discovered. Speech is LOUD AND CLEAR above the music at all times. No muffling, no echo, no reverb.
+
+WHAT THEY SAY (write these lines verbatim into the scene descriptions):
+- Hook line (0–1s): Something like "Wait — you HAVE to see this." or "Okay I was NOT expecting this." or "This just changed everything for me."
+- Problem line (${hookEnd}–${problemEnd}s): One quick relatable complaint about the old way — referencing ${painPoint}. One sentence, punchy.
+- Reveal line (${problemEnd}–${revealEnd}s): Reacting to the product — "Look at this." or "This is insane." Breathless, surprised.
+- Proof line (${revealEnd}–${reactionEnd}s): Specific benefit statement — something referencing ${aspiration}. Real, not salesy. Like "I've literally been waiting for something like this."
+- Closing line (${reactionEnd}–${duration}s): Casual recommendation — "Genuinely obsessed." or "Link's in the bio, thank me later." Direct eye contact, warm smile.
+
+SOUND DESIGN:
+${isDigital ? 'Subtle UI click or notification chime when the product screen appears.' : `Satisfying product sound when it appears — packaging, texture, or mechanism sound.`} Clean, clear audio mix throughout. No background noise competing with speech. No wind, no traffic, no crowd.
+
+═══════════════════════════════════
+UGC AUTHENTICITY RULES
+═══════════════════════════════════
+- Slight camera imperfections: occasional natural re-frame, brief focus pull, one-handed shake
+- Real human emotion — not polished brand enthusiasm. Surprise, delight, "holy sh*t this works" energy
+- The product is ALWAYS the hero — person reacts TO IT, never away from it
+- Imperfect background is fine — real rooms, real life
+- Pacing is FAST — if a shot feels comfortable, cut sooner
+
+Return ONLY the full video generation prompt text — no section headers, no labels, no meta-commentary. Write it as one continuous, richly detailed creative direction block.`;
 }
 
 export class OpenAIAnalysisService {
@@ -455,7 +496,7 @@ export class OpenAIAnalysisService {
       return text;
     } catch (err) {
       logger.warn('GPT video prompt failed, using fallback', { err: String(err) });
-      return `${duration}-second UGC-style ad for ${brand.name}. Handheld camera. Person holds ${brand.primaryProduct ?? 'product'} directly to camera — opening hook. Real home environment, natural window light. Quick cuts showing product benefit. Closes on product in hand, authentic smile. No text overlays.`;
+      return `${duration}-second vertical 9:16 TikTok-style UGC ad for ${brand.name}. Creator looks directly at camera with wide-eyed excitement — "Wait, you need to see this." Handheld iPhone one-handed filming, slight natural shake. Real home environment, ring light or window light. Quick 1-2 second cuts: hook reaction → frustrated old way → ${brand.primaryProduct ?? 'product'} held up to camera in money shot, slow focus rack → genuine disbelief/joy reaction → closing look to camera with warm smile. Audio: upbeat electronic pop background music at 120 BPM ducking under clear American English speech. Creator speaks naturally, not scripted. No text overlays. No studio backdrop.`;
     }
   }
 }
