@@ -2,46 +2,20 @@ import { Worker } from 'bullmq';
 import { v4 as uuidv4 } from 'uuid';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { analysisService } from '../../modules/analysis/analysis.service';
-import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { imageQueue } from '../image.queue';
 import { videoQueue } from '../video.queue';
 import { launchRepository } from '../../repositories/launch.repository';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
-import { serperService } from '../../services/serper/serper.service';
-import { apifyService } from '../../services/apify/apify.service';
-import { openaiCompetitorService } from '../../services/openai/openai.competitor.service';
 import type { AnalysisJobData, BrandContext } from '../../types/jobs';
+import type { WebsiteAnalysis } from '../../types/models';
 import type { Job } from 'bullmq';
 
-async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
-  const { adId, url, formats, imageOptions } = job.data;
-
-  logger.info('Starting analysis job', { adId, url });
-  await launchRepository.updateStep(adId, 'analysis', { status: 'PROCESSING', startedAt: new Date() });
-
-  const analysis = await analysisService.create(url);
-
-  logger.info('[ANALYSIS] Raw extended fields', {
-    adId,
-    brandVoice: analysis._extended?.brandVoice,
-    socialProofHighlight: analysis._extended?.socialProofHighlight,
-    offerMechanics: analysis._extended?.offerMechanics,
-    emotionalHooks: analysis._extended?.emotionalHooks,
-    audienceLifestyle: analysis._extended?.audienceLifestyle,
-    audienceAspirations: analysis._extended?.audienceAspirations,
-    competitorPositioning: analysis._extended?.competitorPositioning,
-    productVisualAppearance: analysis._extended?.productVisualAppearance,
-    productGuarantee: analysis._extended?.productGuarantee,
-    ugcPotential: analysis._extended?.ugcPotential,
-    visualIntelligence: analysis.visualIntelligence,
-  });
-
+function buildBrandContext(analysis: WebsiteAnalysis): BrandContext {
   const primaryProduct = analysis.products[0];
   const vi = analysis.visualIntelligence;
   const ext = analysis._extended;
 
-  // Combine emotional hooks from extended analysis into a flat list
   const emotionalHooks = [
     ...(ext?.emotionalHooks?.fearTriggers ?? []),
     ...(ext?.emotionalHooks?.aspirationTriggers ?? []),
@@ -49,13 +23,13 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ...(ext?.emotionalHooks?.outcomeStatements ?? []),
   ].slice(0, 6);
 
-  // Best offer highlight to show in creative (guarantee > discount > shipping)
   const offerHighlight =
     ext?.offerMechanics?.guaranteeDetails ??
     ext?.offerMechanics?.discountDetails ??
-    (ext?.offerMechanics?.hasFreeShipping ? ext.offerMechanics.freeShippingThreshold ?? 'Free shipping' : null);
+    (ext?.offerMechanics?.hasFreeShipping ? ext.offerMechanics.freeShippingThreshold ?? 'Free shipping' : null) ??
+    null;
 
-  const brandContext: BrandContext = {
+  return {
     name: analysis.brand.name,
     tagline: analysis.brand.tagline,
     tone: analysis.brand.tone,
@@ -84,118 +58,173 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     aspirations: ext?.audienceAspirations?.slice(0, 3) ?? [],
     emotionalHooks,
     offerHighlight,
-    competitorInsights: null,
+    competitorInsights: analysis.agentPrompts?.competitors?.join(', ') ?? null,
     ugcPotential: ext?.ugcPotential ?? null,
   };
+}
 
-  logger.info('[ANALYSIS] BrandContext built', { adId, brandContext });
+async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
+  const { adId, url, formats, imageOptions } = job.data;
 
-  // Serper primary — falls back to GPT-extracted competitors if Serper returns nothing
-  let competitors = await serperService.searchCompetitors(brandContext.name, brandContext.keywords);
-  if (competitors.length === 0) {
-    competitors = (analysis._extended?.competitorPositioning?.competitors ?? [])
-      .filter((c) => c && c !== 'null')
-      .slice(0, 3);
-    logger.info('[COMPETITOR] Serper empty, using GPT-extracted competitors', { adId, competitors });
-  }
-  logger.info('[COMPETITOR] Final competitor list', { adId, competitors });
+  logger.info('[ANALYSIS] Job started', { adId, url, formats });
+  await launchRepository.updateStep(adId, 'analysis', { status: 'PROCESSING', startedAt: new Date() });
 
-  // Scrape competitor ads from Meta Ad Library via Apify — max 7 per competitor
-  const competitorAds = await apifyService.scrapeCompetitorAds(competitors, 7);
-  logger.info('[COMPETITOR] Ads scraped', { adId, total: competitorAds.length });
+  // ── Step 1: GPT agent runs full research + generates all prompts ──────────
+  const analysis = await analysisService.create(url);
 
+  const ap = analysis.agentPrompts;
+  const competitors = ap?.competitors ?? [];
+  const imagePrompt = ap?.imagePrompt ?? '';
+  const videoPrompt = ap?.videoPrompt ?? '';
+  const adScript = ap?.adScript;
+
+  logger.info('[ANALYSIS] Agent result', {
+    adId,
+    brand: analysis.brand.name,
+    competitors,
+    imagePromptChars: imagePrompt.length,
+    videoPromptChars: videoPrompt.length,
+    scriptHook: adScript?.hook?.slice(0, 80),
+  });
+
+  // ── Step 2: Build brand context from analysis ─────────────────────────────
+  const brandContext = buildBrandContext(analysis);
+
+  logger.info('[ANALYSIS] BrandContext built', {
+    adId,
+    name: brandContext.name,
+    tone: brandContext.tone,
+    painPoints: brandContext.painPoints,
+    ugcPotential: brandContext.ugcPotential,
+  });
+
+  // ── Step 3: Pick ad copies ────────────────────────────────────────────────
   const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];
   const videoAdCopy = analysis.adCopies.find((c) => c.format === 'VIDEO') ?? analysis.adCopies[0];
   const includesImage = formats.includes('SINGLE_IMAGE');
   const includesVideo = formats.includes('VIDEO');
 
   const adCopyData = {
-    headlines: imageAdCopy?.headlines ?? videoAdCopy?.headlines ?? [],
-    descriptions: imageAdCopy?.descriptions ?? videoAdCopy?.descriptions ?? [],
-    ctas: imageAdCopy?.ctas ?? videoAdCopy?.ctas ?? [],
-    hashtags: imageAdCopy?.hashtags ?? videoAdCopy?.hashtags ?? [],
+    headlines: imageAdCopy?.headlines ?? [],
+    descriptions: imageAdCopy?.descriptions ?? [],
+    ctas: imageAdCopy?.ctas ?? [],
+    hashtags: imageAdCopy?.hashtags ?? [],
   };
 
-  logger.info('[ANALYSIS] Ad copies selected', { adId, imageAdCopy, videoAdCopy });
-
   await launchRepository.saveAnalysisResult(adId, adCopyData, brandContext);
+  await launchRepository.updateStep(adId, 'analysis', { status: 'COMPLETED', completedAt: new Date() });
 
-  const imageAdCopyForPrompt = { headline: imageAdCopy?.headlines[0] ?? '', description: imageAdCopy?.descriptions[0] ?? '' };
-  const videoAdCopyForPrompt = { headline: videoAdCopy?.headlines[0] ?? '', description: videoAdCopy?.descriptions[0] ?? '' };
+  logger.info('[ANALYSIS] Saved to DB', { adId });
 
-  if (competitorAds.length > 0) {
-    // Competitor ads found — enrich brandContext silently, queue generation directly
-    logger.info('[COMPETITOR] Competitor ads found, running GPT analysis', { adId, count: competitorAds.length });
-    const insights = await openaiCompetitorService.analyzeCompetitorAds(competitorAds, brandContext.name);
-    if (insights) brandContext.competitorInsights = insights;
+  // ── Step 4: Always persist all 3 prompts to DB ───────────────────────────
+  // Store video prompt clean (no embedded script) so frontend can show/edit each separately.
+  // Script is stored as its own field.
+  const scriptText = adScript
+    ? `HOOK: ${adScript.hook}\n\nPROBLEM: ${adScript.problem}\n\nREVEAL: ${adScript.reveal}\n\nPROOF: ${adScript.proof}\n\nCTA: ${adScript.cta}\n\nFULL SCRIPT: ${adScript.fullScript}\n\nHOOK VARIANTS:\n${adScript.hookVariants?.join('\n') ?? ''}\n\nDELIVERY NOTES: ${adScript.deliveryNotes ?? ''}`
+    : undefined;
 
-    const imagePrompt = includesImage && imageAdCopy
-      ? await openaiAnalysisService.generateImagePrompt(brandContext, imageAdCopyForPrompt)
-      : null;
-    const videoPrompt = includesVideo && videoAdCopy
-      ? await openaiAnalysisService.generateVideoPrompt(brandContext, videoAdCopyForPrompt, 5)
-      : null;
+  // Video prompt sent to Seedance includes the script block embedded
+  const videoPromptWithScript = adScript
+    ? `${videoPrompt}\n\n=== CREATOR SCRIPT (WORD FOR WORD) ===\n[0-2s] HOOK: "${adScript.hook}"\n[2-5s] PROBLEM: "${adScript.problem}"\n[5-8s] REVEAL: "${adScript.reveal}"\n[8-9s] PROOF: "${adScript.proof}"\n[9-10s] CTA: "${adScript.cta}"\nFULL SCRIPT: "${adScript.fullScript}"`
+    : videoPrompt;
 
-    logger.info('[GENERATION] Competitor-enriched prompts ready, queuing workers', { adId });
+  await launchRepository.saveGeneratedPrompts(adId, imagePrompt, videoPrompt, scriptText);
+  logger.info('[ANALYSIS] Prompts saved to DB', {
+    adId,
+    imagePromptChars: imagePrompt.length,
+    videoPromptChars: videoPrompt.length,
+    hasScript: !!scriptText,
+  });
 
-    if (includesImage && imageAdCopy && imagePrompt) {
-      const chainVideo = includesVideo && !!videoAdCopy && !!videoPrompt;
-      await imageQueue.add('generate-image', {
-        adId, analysisId: analysis.id, adCopy: imageAdCopy, brandContext, finalPrompt: imagePrompt,
-        imageOptions: { width: 1024, height: 1536, numImages: imageOptions.numImages, guidanceScale: 3.5 },
+  // ── Step 5: Route based on competitor presence ────────────────────────────
+  if (competitors.length === 0) {
+    logger.info('[ANALYSIS] No competitors — awaiting user review', { adId });
+    return;
+  }
+
+  // Competitors found — queue generation jobs immediately
+  logger.info('[ANALYSIS] Competitors found — queuing generation jobs', { adId, competitors });
+
+  if (includesImage && imageAdCopy && imagePrompt) {
+    const chainVideo = includesVideo && !!videoAdCopy && !!videoPromptWithScript;
+
+    await imageQueue.add(
+      'generate-image',
+      {
+        adId,
+        analysisId: analysis.id,
+        adCopy: imageAdCopy,
+        brandContext,
+        finalPrompt: imagePrompt,
+        imageOptions: {
+          width: 1024,
+          height: 1536,
+          numImages: imageOptions.numImages,
+          guidanceScale: 3.5,
+        },
         chainVideo,
-        videoJobData: chainVideo ? { adCopy: videoAdCopy!, finalPrompt: videoPrompt!, videoOptions: { duration: 10, aspectRatio: '9:16' } } : undefined,
-      }, { jobId: uuidv4() });
-      await launchRepository.updateStep(adId, 'image', { status: 'PENDING' });
-      if (chainVideo) logger.info('[GENERATION] Video chained after image (I2V)', { adId });
-    }
+        videoJobData: chainVideo
+          ? {
+              adCopy: videoAdCopy!,
+              finalPrompt: videoPromptWithScript,
+              videoOptions: { duration: 15, aspectRatio: '9:16' },
+            }
+          : undefined,
+      },
+      { jobId: uuidv4() }
+    );
 
-    if (includesVideo && videoAdCopy && videoPrompt && !includesImage) {
-      // Video-only campaign — use T2V directly
-      await videoQueue.add('generate-video', {
-        adId, analysisId: analysis.id, adCopy: videoAdCopy, brandContext, finalPrompt: videoPrompt,
-        videoOptions: { duration: 10, aspectRatio: '9:16' },
-      }, { jobId: uuidv4() });
-      await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
-    }
+    await launchRepository.updateStep(adId, 'image', { status: 'PENDING' });
+    logger.info('[ANALYSIS] Image job queued', { adId, chainVideo });
+  }
 
-    await launchRepository.setGenerationStatus(adId, 'GENERATING');
-    logger.info('[GENERATION] Jobs queued with competitor intelligence', { adId });
+  if (includesVideo && videoAdCopy && videoPromptWithScript && !includesImage) {
+    await videoQueue.add(
+      'generate-video',
+      {
+        adId,
+        analysisId: analysis.id,
+        adCopy: videoAdCopy,
+        brandContext,
+        finalPrompt: videoPromptWithScript,
+        videoOptions: { duration: 15, aspectRatio: '9:16' },
+      },
+      { jobId: uuidv4() }
+    );
 
-  } else {
-    // No competitor ads — generate prompts and wait for user review
-    logger.info('[GENERATION] No competitor ads, generating prompts for user review', { adId });
-
-    const imagePrompt = includesImage && imageAdCopy
-      ? await openaiAnalysisService.generateImagePrompt(brandContext, imageAdCopyForPrompt)
-      : '';
-    const videoPrompt = includesVideo && videoAdCopy
-      ? await openaiAnalysisService.generateVideoPrompt(brandContext, videoAdCopyForPrompt, 5)
-      : '';
-
-    await launchRepository.saveGeneratedPrompts(adId, imagePrompt, videoPrompt);
-    logger.info('[GENERATION] Prompts saved, awaiting user review', { adId });
+    await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
+    logger.info('[ANALYSIS] Video-only job queued', { adId });
   }
 
   if (!includesImage && !includesVideo) {
     await tryQueuePublish(adId);
+    return;
   }
+
+  await launchRepository.setGenerationStatus(adId, 'GENERATING');
+  logger.info('[ANALYSIS] Generation jobs queued', { adId, includesImage, includesVideo });
 }
 
 export function startAnalysisWorker(): Worker<AnalysisJobData> {
   const worker = new Worker<AnalysisJobData>(QUEUE_NAMES.ANALYSIS, processAnalysisJob, {
     connection: redisConnection,
     concurrency: 3,
-    lockDuration: 120_000,
-    lockRenewTime: 15_000,
+    lockDuration: 180_000,  // agent can take up to 3 min
+    lockRenewTime: 20_000,
   });
 
   worker.on('completed', (job) => {
-    logger.info('Analysis worker job completed', { jobId: job.id, adId: job.data.adId });
+    logger.info('[ANALYSIS] Worker job completed', { jobId: job.id, adId: job.data.adId });
   });
 
   worker.on('failed', async (job, err) => {
-    logger.error('Analysis worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message, attempt: job?.attemptsMade });
+    logger.error('[ANALYSIS] Worker job failed', {
+      jobId: job?.id,
+      adId: job?.data.adId,
+      err: err.message,
+      attempt: job?.attemptsMade,
+    });
+
     const isFinal = job && job.attemptsMade >= (job.opts.attempts ?? 1);
     if (isFinal && job.data.adId) {
       const adId = job.data.adId;
@@ -206,6 +235,6 @@ export function startAnalysisWorker(): Worker<AnalysisJobData> {
     }
   });
 
-  logger.info('Analysis worker started');
+  logger.info('[ANALYSIS] Worker started', { maxToolCalls: process.env['AGENT_MAX_TOOL_CALLS'] ?? '20' });
   return worker;
 }

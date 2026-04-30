@@ -2,7 +2,6 @@ import { Worker } from 'bullmq';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { falVideoService } from '../../services/fal/fal.video.service';
 import { launchRepository } from '../../repositories/launch.repository';
-import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
@@ -10,7 +9,7 @@ import type { VideoGenerationJobData } from '../../types/jobs';
 import type { Job } from 'bullmq';
 
 const VIDEO_POLL_INTERVAL = 15_000;
-const VIDEO_MAX_POLLS = 40;
+const VIDEO_MAX_POLLS = 80; // 80 × 15s = 20 min max for 15s videos
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,13 +37,11 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
 
   const headline = adCopy.headlines[0] ?? adCopy.format;
   const description = adCopy.descriptions[0] ?? '';
-  const duration = job.data.videoOptions.duration ?? 5;
-  const brandContext = job.data.brandContext;
+  const duration = job.data.videoOptions.duration ?? 15;
   const prompt = job.data.finalPrompt
-    ? job.data.finalPrompt
-    : brandContext
-      ? await openaiAnalysisService.generateVideoPrompt(brandContext, { headline, description }, duration)
-      : `${duration}-second vertical 9:16 TikTok-style UGC ad. Creator looks at camera excited — "${headline}". ${description}. Handheld iPhone filming, real home environment, ring light. Quick cuts. Upbeat electronic pop background music 120 BPM, clear American English voiceover audible above music. No text overlays, no studio backdrop.`;
+    || `${duration}-second vertical 9:16 TikTok UGC ad. Creator looks at camera excited — "${headline}". ${description}. Handheld iPhone, real home, ring light, quick cuts, upbeat pop music 120 BPM.`;
+
+  logger.info('Video prompt going to Seedance', { adId, promptChars: prompt.length, isI2V: !!sourceImageUrl, promptPreview: prompt.slice(0, 150) });
 
   let falRequestId: string;
   if (sourceImageUrl) {
@@ -92,7 +89,7 @@ export function startVideoWorker(): Worker<VideoGenerationJobData> {
     {
       connection: redisConnection,
       concurrency: 2,
-      lockDuration: 900_000,
+      lockDuration: 1_200_000, // 20 min to cover max poll window
       lockRenewTime: 15_000,
     }
   );

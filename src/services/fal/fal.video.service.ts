@@ -34,14 +34,14 @@ export class FalVideoService {
   }
 
   async submitTextToVideoJob(prompt: string, options: VideoGenOptions = {}): Promise<string> {
-    logger.info('Submitting Seedance text-to-video job', { prompt: prompt.slice(0, 80) });
+    logger.info('Submitting Seedance T2V job', { promptChars: prompt.length, promptPreview: prompt.slice(0, 120), duration: options.duration ?? 15, aspectRatio: options.aspectRatio ?? '9:16' });
 
     try {
       const handle = await fal.queue.submit(config.fal.seedanceTextModel, {
         input: {
           prompt,
-          duration: options.duration ?? 5,
-          aspect_ratio: options.aspectRatio ?? '16:9',
+          duration: options.duration ?? 15,
+          aspect_ratio: options.aspectRatio ?? '9:16',
           resolution: options.resolution ?? '720p',
         },
       });
@@ -61,15 +61,15 @@ export class FalVideoService {
     prompt: string,
     options: VideoGenOptions = {}
   ): Promise<string> {
-    logger.info('Submitting Seedance image-to-video job', { imageUrl, prompt: prompt.slice(0, 80) });
+    logger.info('Submitting Seedance I2V job', { imageUrl, promptChars: prompt.length, promptPreview: prompt.slice(0, 120), duration: options.duration ?? 15, aspectRatio: options.aspectRatio ?? '9:16' });
 
     try {
       const handle = await fal.queue.submit(config.fal.seedanceImageModel, {
         input: {
           image_url: imageUrl,
           prompt,
-          duration: options.duration ?? 5,
-          aspect_ratio: options.aspectRatio ?? '16:9',
+          duration: options.duration ?? 15,
+          aspect_ratio: options.aspectRatio ?? '9:16',
           resolution: options.resolution ?? '720p',
         },
       });

@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
+import { openaiAgentService } from '../../services/openai/agent';
 import { cacheService } from '../../services/cache/cache.service';
 import { validateUrl } from '../../utils/urlValidator';
 import { NotFoundError } from '../../errors/NotFoundError';
@@ -57,6 +57,19 @@ function makeMockAnalysis(url: string): WebsiteAnalysis {
         hashtags: ['#MockBrand', '#Innovation'],
       },
     ],
+    agentPrompts: {
+      competitors: [],
+      imagePrompt: 'Candid iPhone shot of hands holding a sleek black product box on a kitchen counter, warm morning window light, slight grain, no text, no logos.',
+      videoPrompt: '10-second 9:16 TikTok UGC ad. Creator looks directly at camera with excited wide eyes, holds product up. Real home setting, ring light, fast cuts.',
+      adScript: {
+        hook: "Wait — I was NOT expecting this.",
+        problem: "I wasted so much money on products that never worked.",
+        reveal: "Then I found Mock Brand and honestly look at these results.",
+        proof: "Three weeks in and the difference is unreal.",
+        cta: "Link's in the bio. Thank me later.",
+        fullScript: "Wait — I was NOT expecting this. I wasted so much money on products that never worked. Then I found Mock Brand and honestly look at these results. Three weeks in and the difference is unreal. Link's in the bio. Thank me later.",
+      },
+    },
   };
 }
 
@@ -71,11 +84,18 @@ export class AnalysisService {
       return analysis;
     }
 
-    logger.info('Starting website analysis', { url });
-    const analysis = await openaiAnalysisService.analyzeWebsite(url);
+    logger.info('[ANALYSIS] Starting GPT agent analysis', { url });
+    const analysis = await openaiAgentService.runAnalysis(url);
 
     await cacheService.set(`analysis:${analysis.id}`, analysis, ANALYSIS_TTL);
-    logger.info('Analysis stored', { analysisId: analysis.id });
+    logger.info('[ANALYSIS] Analysis stored', {
+      analysisId: analysis.id,
+      brand: analysis.brand.name,
+      competitors: analysis.agentPrompts?.competitors ?? [],
+      hasImagePrompt: !!analysis.agentPrompts?.imagePrompt,
+      hasVideoPrompt: !!analysis.agentPrompts?.videoPrompt,
+      hasScript: !!analysis.agentPrompts?.adScript?.fullScript,
+    });
 
     return analysis;
   }

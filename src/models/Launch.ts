@@ -47,6 +47,7 @@ export interface LaunchDocument extends Document {
   brandContext?: object;
   generatedImagePrompt?: string | null;
   generatedVideoPrompt?: string | null;
+  generatedAdScript?: string | null;
   finalImagePrompt?: string | null;
   finalVideoPrompt?: string | null;
   generationStatus?: 'PENDING' | 'AWAITING_PROMPT' | 'GENERATING' | 'DONE' | 'FAILED';
@@ -127,6 +128,7 @@ const launchSchema = new Schema<LaunchDocument>(
     brandContext: { type: Schema.Types.Mixed },
     generatedImagePrompt: { type: String, default: null },
     generatedVideoPrompt: { type: String, default: null },
+    generatedAdScript: { type: String, default: null },
     finalImagePrompt: { type: String, default: null },
     finalVideoPrompt: { type: String, default: null },
     generationStatus: {

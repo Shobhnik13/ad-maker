@@ -3,7 +3,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
 import { launchRepository } from '../../repositories/launch.repository';
-import { openaiAnalysisService } from '../../services/openai/openai.analysis.service';
 import { saveImage } from '../../services/storage/storage.service';
 import { videoQueue } from '../video.queue';
 import { tryQueuePublish } from '../orchestrator';
@@ -41,12 +40,10 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
 
   const headline = adCopy.headlines[0] ?? adCopy.format;
   const description = adCopy.descriptions[0] ?? '';
-  const brandContext = job.data.brandContext;
   const prompt = job.data.finalPrompt
-    ? job.data.finalPrompt
-    : brandContext
-      ? await openaiAnalysisService.generateImagePrompt(brandContext, { headline, description })
-      : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
+    || `Professional advertising campaign photograph. ${headline}. ${description}. Studio strobe lighting, dramatic background, aspirational talent, magazine-quality.`;
+
+  logger.info('Image prompt going to gpt-image-2', { adId, promptChars: prompt.length, promptPreview: prompt.slice(0, 150) });
 
   const result = await openaiImageService.generateImage(prompt, {
     numImages: job.data.imageOptions.numImages ?? 1,

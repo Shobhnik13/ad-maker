@@ -21,7 +21,7 @@ export class OpenAIImageService {
   }
 
   async generateImage(prompt: string, options: OpenAIImageOptions = {}): Promise<OpenAIImageResult> {
-    logger.info('Generating image with gpt-image-2', { prompt: prompt.slice(0, 80) });
+    logger.info('Generating image with gpt-image-2', { promptChars: prompt.length, promptPreview: prompt.slice(0, 120) });
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

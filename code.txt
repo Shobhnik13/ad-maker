@@ -1,0 +1,3043 @@
+------------ ./dist/middleware/requestId.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.requestId = requestId;
+const uuid_1 = require("uuid");
+function requestId(req, _res, next) {
+    req.requestId = (0, uuid_1.v4)();
+    next();
+}
+//# sourceMappingURL=requestId.js.map------------ ./dist/middleware/requestId.js ------------
+------------ ./dist/middleware/errorHandler.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.errorHandler = errorHandler;
+const zod_1 = require("zod");
+const http_status_codes_1 = require("http-status-codes");
+const AppError_1 = require("../errors/AppError");
+const ValidationError_1 = require("../errors/ValidationError");
+const logger_1 = require("../config/logger");
+function errorHandler(err, req, res, _next) {
+    const requestId = req.requestId ?? 'unknown';
+    if (err instanceof zod_1.ZodError) {
+        const details = err.errors.map((e) => ({
+            field: e.path.join('.'),
+            message: e.message,
+        }));
+        res.status(http_status_codes_1.StatusCodes.BAD_REQUEST).json({
+            success: false,
+            error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Request validation failed',
+                details,
+                requestId,
+                timestamp: new Date().toISOString(),
+            },
+        });
+        return;
+    }
+    if (err instanceof ValidationError_1.ValidationError) {
+        logger_1.logger.warn('Validation error', { requestId, message: err.message });
+        res.status(err.statusCode).json({
+            success: false,
+            error: {
+                code: err.errorCode,
+                message: err.message,
+                details: err.details,
+                requestId,
+                timestamp: err.timestamp,
+            },
+        });
+        return;
+    }
+    if (err instanceof AppError_1.AppError) {
+        const level = err.statusCode >= 500 ? 'error' : 'warn';
+        logger_1.logger[level]('App error', { requestId, code: err.errorCode, message: err.message });
+        res.status(err.statusCode).json({
+            success: false,
+            error: {
+                code: err.errorCode,
+                message: err.message,
+                requestId,
+                timestamp: err.timestamp,
+            },
+        });
+        return;
+    }
+    logger_1.logger.error('Unhandled error', {
+        requestId,
+        err: err instanceof Error ? { message: err.message, stack: err.stack } : err,
+    });
+    res.status(http_status_codes_1.StatusCodes.INTERNAL_SERVER_ERROR).json({
+        success: false,
+        error: {
+            code: 'INTERNAL_ERROR',
+            message: 'An unexpected error occurred',
+            requestId,
+            timestamp: new Date().toISOString(),
+        },
+    });
+}
+//# sourceMappingURL=errorHandler.js.map------------ ./dist/middleware/errorHandler.js ------------
+------------ ./dist/middleware/rateLimiter.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.analysisRateLimiter = exports.globalRateLimiter = void 0;
+const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
+const index_1 = require("../config/index");
+exports.globalRateLimiter = (0, express_rate_limit_1.default)({
+    windowMs: index_1.config.rateLimit.windowMs,
+    max: index_1.config.rateLimit.max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: {
+            code: 'RATE_LIMIT_EXCEEDED',
+            message: 'Too many requests, please try again later',
+        },
+    },
+});
+exports.analysisRateLimiter = (0, express_rate_limit_1.default)({
+    windowMs: index_1.config.rateLimit.windowMs,
+    max: index_1.config.rateLimit.analysisMax,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: {
+            code: 'RATE_LIMIT_EXCEEDED',
+            message: 'Analysis rate limit exceeded',
+        },
+    },
+});
+//# sourceMappingURL=rateLimiter.js.map------------ ./dist/middleware/rateLimiter.js ------------
+------------ ./dist/middleware/validate.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.validate = validate;
+exports.validateQuery = validateQuery;
+function validate(schema) {
+    return (req, _res, next) => {
+        const result = schema.safeParse(req.body);
+        if (!result.success) {
+            next(result.error);
+            return;
+        }
+        req.body = result.data;
+        next();
+    };
+}
+function validateQuery(schema) {
+    return (req, _res, next) => {
+        const result = schema.safeParse(req.query);
+        if (!result.success) {
+            next(result.error);
+            return;
+        }
+        req.query = result.data;
+        next();
+    };
+}
+//# sourceMappingURL=validate.js.map------------ ./dist/middleware/validate.js ------------
+------------ ./dist/middleware/requestLogger.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.requestLogger = requestLogger;
+const logger_1 = require("../config/logger");
+function requestLogger(req, res, next) {
+    const start = Date.now();
+    res.on('finish', () => {
+        logger_1.logger.info('HTTP request', {
+            requestId: req.requestId,
+            method: req.method,
+            path: req.path,
+            statusCode: res.statusCode,
+            durationMs: Date.now() - start,
+        });
+    });
+    next();
+}
+//# sourceMappingURL=requestLogger.js.map------------ ./dist/middleware/requestLogger.js ------------
+------------ ./dist/types/models.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+//# sourceMappingURL=models.js.map------------ ./dist/types/models.js ------------
+------------ ./dist/types/api.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+//# sourceMappingURL=api.js.map------------ ./dist/types/api.js ------------
+------------ ./dist/types/jobs.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+//# sourceMappingURL=jobs.js.map------------ ./dist/types/jobs.js ------------
+------------ ./dist/config/logger.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.logger = void 0;
+const winston_1 = __importDefault(require("winston"));
+const { combine, timestamp, errors, colorize, simple, json } = winston_1.default.format;
+const isDev = process.env['NODE_ENV'] !== 'production';
+exports.logger = winston_1.default.createLogger({
+    level: process.env['LOG_LEVEL'] ?? 'info',
+    format: combine(timestamp(), errors({ stack: true }), json()),
+    transports: [
+        new winston_1.default.transports.Console({
+            format: isDev ? combine(colorize(), simple()) : combine(timestamp(), json()),
+        }),
+    ],
+});
+//# sourceMappingURL=logger.js.map------------ ./dist/config/logger.js ------------
+------------ ./dist/config/index.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.config = void 0;
+const dotenv_1 = __importDefault(require("dotenv"));
+dotenv_1.default.config();
+function requireEnv(key) {
+    const value = process.env[key];
+    if (!value)
+        throw new Error(`Missing required environment variable: ${key}`);
+    return value;
+}
+function optionalEnv(key, fallback) {
+    return process.env[key] ?? fallback;
+}
+exports.config = {
+    nodeEnv: optionalEnv('NODE_ENV', 'development'),
+    port: parseInt(optionalEnv('PORT', '3000'), 10),
+    redis: {
+        host: optionalEnv('REDIS_HOST', 'localhost'),
+        port: parseInt(optionalEnv('REDIS_PORT', '6379'), 10),
+        password: process.env['REDIS_PASSWORD'] || undefined,
+    },
+    gemini: {
+        apiKey: requireEnv('GEMINI_API_KEY'),
+        model: optionalEnv('GEMINI_MODEL', 'gemini-2.5-flash'),
+    },
+    mockGeneration: optionalEnv('MOCK_GENERATION', 'false') === 'true',
+    openai: {
+        apiKey: requireEnv('OPENAI_API_KEY'),
+        imageModel: optionalEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
+        imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'medium'),
+    },
+    fal: {
+        key: requireEnv('FAL_KEY'),
+        seedanceTextModel: optionalEnv('FAL_SEEDANCE_TEXT_MODEL', 'bytedance/seedance-2.0/text-to-video').trim(),
+        seedanceImageModel: optionalEnv('FAL_SEEDANCE_IMAGE_MODEL', 'bytedance/seedance-2.0/fast/image-to-video').trim(),
+    },
+    meta: {
+        appId: requireEnv('META_APP_ID'),
+        appSecret: requireEnv('META_APP_SECRET'),
+        accessToken: requireEnv('META_ACCESS_TOKEN'),
+        adAccountId: requireEnv('META_AD_ACCOUNT_ID'),
+        pageId: optionalEnv('META_PAGE_ID', ''),
+        apiVersion: optionalEnv('META_API_VERSION', 'v22.0'),
+    },
+    rateLimit: {
+        windowMs: parseInt(optionalEnv('RATE_LIMIT_WINDOW_MS', '900000'), 10),
+        max: parseInt(optionalEnv('RATE_LIMIT_MAX', '100'), 10),
+        analysisMax: parseInt(optionalEnv('RATE_LIMIT_ANALYSIS_MAX', '10'), 10),
+    },
+    cors: {
+        allowedOrigins: optionalEnv('CORS_ALLOWED_ORIGINS', 'http://localhost:3000')
+            .split(',')
+            .map((o) => o.trim()),
+    },
+};
+//# sourceMappingURL=index.js.map------------ ./dist/config/index.js ------------
+------------ ./dist/config/redis.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getRedis = getRedis;
+exports.closeRedis = closeRedis;
+const ioredis_1 = __importDefault(require("ioredis"));
+const index_1 = require("./index");
+const logger_1 = require("./logger");
+let redisInstance = null;
+function getRedis() {
+    if (!redisInstance) {
+        redisInstance = new ioredis_1.default({
+            host: index_1.config.redis.host,
+            port: index_1.config.redis.port,
+            password: index_1.config.redis.password,
+            maxRetriesPerRequest: null,
+            enableReadyCheck: false,
+            lazyConnect: true,
+        });
+        redisInstance.on('error', (err) => {
+            logger_1.logger.error('Redis connection error', { err: err.message });
+        });
+        redisInstance.on('connect', () => {
+            logger_1.logger.info('Redis connected');
+        });
+    }
+    return redisInstance;
+}
+async function closeRedis() {
+    if (redisInstance) {
+        await redisInstance.quit();
+        redisInstance = null;
+    }
+}
+//# sourceMappingURL=redis.js.map------------ ./dist/config/redis.js ------------
+------------ ./dist/server.js ------------
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+require("dotenv/config");
+const app_1 = require("./app");
+const redis_1 = require("./config/redis");
+const logger_1 = require("./config/logger");
+const index_1 = require("./config/index");
+const analysis_worker_1 = require("./queues/workers/analysis.worker");
+const image_worker_1 = require("./queues/workers/image.worker");
+const video_worker_1 = require("./queues/workers/video.worker");
+const publish_worker_1 = require("./queues/workers/publish.worker");
+async function gracefulShutdown(server) {
+    logger_1.logger.info('Shutdown signal received, draining connections...');
+    server.close(async () => {
+        const { closeRedis } = await Promise.resolve().then(() => __importStar(require('./config/redis')));
+        await closeRedis();
+        logger_1.logger.info('Server closed');
+        process.exit(0);
+    });
+    setTimeout(() => {
+        logger_1.logger.error('Forced shutdown after timeout');
+        process.exit(1);
+    }, 30_000);
+}
+async function bootstrap() {
+    const redis = (0, redis_1.getRedis)();
+    await redis.connect();
+    await redis.ping();
+    logger_1.logger.info('Redis connection verified');
+    const app = (0, app_1.createApp)();
+    const server = app.listen(index_1.config.port, () => {
+        logger_1.logger.info(`Server listening on port ${index_1.config.port}`, { env: index_1.config.nodeEnv });
+    });
+    (0, analysis_worker_1.startAnalysisWorker)();
+    (0, image_worker_1.startImageWorker)();
+    (0, video_worker_1.startVideoWorker)();
+    (0, publish_worker_1.startPublishWorker)();
+    process.on('SIGTERM', () => gracefulShutdown(server));
+    process.on('SIGINT', () => gracefulShutdown(server));
+    process.on('unhandledRejection', (reason) => {
+        logger_1.logger.error('Unhandled rejection', { reason });
+    });
+    process.on('uncaughtException', (err) => {
+        logger_1.logger.error('Uncaught exception', { err: err.message, stack: err.stack });
+        process.exit(1);
+    });
+}
+bootstrap().catch((err) => {
+    console.error('Bootstrap failed:', err);
+    process.exit(1);
+});
+//# sourceMappingURL=server.js.map------------ ./dist/server.js ------------
+------------ ./dist/utils/asyncHandler.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.asyncHandler = asyncHandler;
+function asyncHandler(fn) {
+    return (req, res, next) => {
+        fn(req, res, next).catch(next);
+    };
+}
+//# sourceMappingURL=asyncHandler.js.map------------ ./dist/utils/asyncHandler.js ------------
+------------ ./dist/utils/urlValidator.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.validateUrl = validateUrl;
+const ValidationError_1 = require("../errors/ValidationError");
+const BLOCKED_PATTERNS = [
+    /^localhost/i,
+    /^127\./,
+    /^10\./,
+    /^192\.168\./,
+    /^172\.(1[6-9]|2\d|3[01])\./,
+    /^::1/,
+    /^fd[0-9a-f]{2}:/i,
+];
+function validateUrl(url) {
+    let parsed;
+    try {
+        parsed = new URL(url);
+    }
+    catch {
+        throw new ValidationError_1.ValidationError('Invalid URL format', [{ field: 'url', message: 'Must be a valid URL' }]);
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new ValidationError_1.ValidationError('Invalid URL protocol', [
+            { field: 'url', message: 'URL must use http or https' },
+        ]);
+    }
+    const host = parsed.hostname;
+    for (const pattern of BLOCKED_PATTERNS) {
+        if (pattern.test(host)) {
+            throw new ValidationError_1.ValidationError('URL not allowed', [
+                { field: 'url', message: 'Private/internal URLs are not permitted' },
+            ]);
+        }
+    }
+    return parsed;
+}
+//# sourceMappingURL=urlValidator.js.map------------ ./dist/utils/urlValidator.js ------------
+------------ ./dist/utils/crypto.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.encrypt = encrypt;
+exports.decrypt = decrypt;
+const crypto_1 = require("crypto");
+const ALGORITHM = 'aes-256-gcm';
+const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
+function getKey() {
+    const keyHex = process.env['ENCRYPTION_KEY'];
+    if (keyHex && keyHex.length === 64) {
+        return Buffer.from(keyHex, 'hex');
+    }
+    const envKey = process.env['META_APP_SECRET'] ?? 'fallback-dev-key-not-for-prod!!';
+    return Buffer.alloc(32, envKey.slice(0, 32).padEnd(32, '0'));
+}
+function encrypt(plaintext) {
+    const key = getKey();
+    const iv = (0, crypto_1.randomBytes)(IV_LENGTH);
+    const cipher = (0, crypto_1.createCipheriv)(ALGORITHM, key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return Buffer.concat([iv, authTag, encrypted]).toString('base64');
+}
+function decrypt(ciphertext) {
+    const key = getKey();
+    const buf = Buffer.from(ciphertext, 'base64');
+    const iv = buf.subarray(0, IV_LENGTH);
+    const authTag = buf.subarray(IV_LENGTH, IV_LENGTH + AUTH_TAG_LENGTH);
+    const encrypted = buf.subarray(IV_LENGTH + AUTH_TAG_LENGTH);
+    const decipher = (0, crypto_1.createDecipheriv)(ALGORITHM, key, iv);
+    decipher.setAuthTag(authTag);
+    return decipher.update(encrypted) + decipher.final('utf8');
+}
+//# sourceMappingURL=crypto.js.map------------ ./dist/utils/crypto.js ------------
+------------ ./dist/utils/retry.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.withRetry = withRetry;
+const logger_1 = require("../config/logger");
+async function withRetry(fn, options) {
+    const { attempts, initialDelayMs, factor = 2 } = options;
+    let lastErr;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+        try {
+            return await fn();
+        }
+        catch (err) {
+            lastErr = err;
+            if (attempt === attempts)
+                break;
+            const delay = initialDelayMs * Math.pow(factor, attempt - 1);
+            options.onRetry?.(attempt, err);
+            logger_1.logger.warn('Retrying after error', { attempt, delay, err: err instanceof Error ? err.message : err });
+            await new Promise((r) => setTimeout(r, delay));
+        }
+    }
+    throw lastErr;
+}
+//# sourceMappingURL=retry.js.map------------ ./dist/utils/retry.js ------------
+------------ ./dist/queues/image.queue.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.imageQueue = void 0;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("./queue.config");
+exports.imageQueue = new bullmq_1.Queue(queue_config_1.QUEUE_NAMES.IMAGE_GENERATION, {
+    connection: queue_config_1.redisConnection,
+    defaultJobOptions: {
+        ...queue_config_1.defaultJobOptions,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+    },
+});
+//# sourceMappingURL=image.queue.js.map------------ ./dist/queues/image.queue.js ------------
+------------ ./dist/queues/video.queue.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.videoQueue = void 0;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("./queue.config");
+exports.videoQueue = new bullmq_1.Queue(queue_config_1.QUEUE_NAMES.VIDEO_GENERATION, {
+    connection: queue_config_1.redisConnection,
+    defaultJobOptions: {
+        ...queue_config_1.defaultJobOptions,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 15000 },
+    },
+});
+//# sourceMappingURL=video.queue.js.map------------ ./dist/queues/video.queue.js ------------
+------------ ./dist/queues/index.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.publishQueue = exports.videoQueue = exports.imageQueue = exports.analysisQueue = void 0;
+var analysis_queue_1 = require("./analysis.queue");
+Object.defineProperty(exports, "analysisQueue", { enumerable: true, get: function () { return analysis_queue_1.analysisQueue; } });
+var image_queue_1 = require("./image.queue");
+Object.defineProperty(exports, "imageQueue", { enumerable: true, get: function () { return image_queue_1.imageQueue; } });
+var video_queue_1 = require("./video.queue");
+Object.defineProperty(exports, "videoQueue", { enumerable: true, get: function () { return video_queue_1.videoQueue; } });
+var publish_queue_1 = require("./publish.queue");
+Object.defineProperty(exports, "publishQueue", { enumerable: true, get: function () { return publish_queue_1.publishQueue; } });
+//# sourceMappingURL=index.js.map------------ ./dist/queues/index.js ------------
+------------ ./dist/queues/publish.queue.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.publishQueue = void 0;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("./queue.config");
+exports.publishQueue = new bullmq_1.Queue(queue_config_1.QUEUE_NAMES.META_PUBLISH, {
+    connection: queue_config_1.redisConnection,
+    defaultJobOptions: {
+        ...queue_config_1.defaultJobOptions,
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 10000 },
+    },
+});
+//# sourceMappingURL=publish.queue.js.map------------ ./dist/queues/publish.queue.js ------------
+------------ ./dist/queues/queue.config.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.QUEUE_NAMES = exports.defaultJobOptions = exports.redisConnection = void 0;
+const index_1 = require("../config/index");
+exports.redisConnection = {
+    host: index_1.config.redis.host,
+    port: index_1.config.redis.port,
+    password: index_1.config.redis.password,
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+};
+exports.defaultJobOptions = {
+    removeOnComplete: { count: 100 },
+    removeOnFail: { count: 500 },
+};
+exports.QUEUE_NAMES = {
+    ANALYSIS: 'analysis',
+    IMAGE_GENERATION: 'image-generation',
+    VIDEO_GENERATION: 'video-generation',
+    META_PUBLISH: 'meta-publish',
+};
+//# sourceMappingURL=queue.config.js.map------------ ./dist/queues/queue.config.js ------------
+------------ ./dist/queues/workers/analysis.worker.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.startAnalysisWorker = startAnalysisWorker;
+const bullmq_1 = require("bullmq");
+const uuid_1 = require("uuid");
+const queue_config_1 = require("../queue.config");
+const analysis_service_1 = require("../../modules/analysis/analysis.service");
+const image_queue_1 = require("../image.queue");
+const video_queue_1 = require("../video.queue");
+const cache_service_1 = require("../../services/cache/cache.service");
+const orchestrator_1 = require("../orchestrator");
+const logger_1 = require("../../config/logger");
+const AD_TTL = 30 * 24 * 60 * 60;
+async function processAnalysisJob(job) {
+    const { adId, campaignId, url, formats, imageOptions, publishData } = job.data;
+    logger_1.logger.info('Starting analysis job', { adId, url });
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'analysisStatus', 'PROCESSING');
+    const analysis = await analysis_service_1.analysisService.create(url);
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'analysisId', analysis.id);
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'analysisStatus', 'COMPLETED');
+    const primaryProduct = analysis.products[0];
+    const brandContext = {
+        name: analysis.brand.name,
+        tagline: analysis.brand.tagline,
+        tone: analysis.brand.tone,
+        primaryColor: analysis.brand.primaryColor,
+        usps: analysis.usps,
+        keywords: analysis.keywords,
+        primaryProduct: primaryProduct
+            ? `${primaryProduct.name}: ${primaryProduct.description}`
+            : null,
+        audience: [
+            analysis.audience.ageRange,
+            ...analysis.audience.interests.slice(0, 3),
+            ...analysis.audience.demographics.slice(0, 2),
+        ]
+            .filter(Boolean)
+            .join(', '),
+    };
+    const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];
+    const videoAdCopy = analysis.adCopies.find((c) => c.format === 'VIDEO') ?? analysis.adCopies[0];
+    const includesImage = formats.includes('SINGLE_IMAGE');
+    const includesVideo = formats.includes('VIDEO');
+    const now = new Date().toISOString();
+    const imageJobs = [];
+    const videoJobs = [];
+    if (includesImage && imageAdCopy) {
+        const jobId = (0, uuid_1.v4)();
+        await image_queue_1.imageQueue.add('generate-image', {
+            adId,
+            analysisId: analysis.id,
+            adCopy: imageAdCopy,
+            brandContext,
+            imageOptions: { width: 1024, height: 1024, numImages: imageOptions.numImages, guidanceScale: 3.5 },
+        }, { jobId });
+        imageJobs.push({ jobId, falRequestId: null, status: 'PENDING', imageUrl: null, thumbnailUrl: null, seed: null });
+    }
+    if (includesVideo && videoAdCopy) {
+        const jobId = (0, uuid_1.v4)();
+        await video_queue_1.videoQueue.add('generate-video', {
+            adId,
+            analysisId: analysis.id,
+            adCopy: videoAdCopy,
+            brandContext,
+            videoOptions: { duration: 5, aspectRatio: '16:9' },
+        }, { jobId });
+        videoJobs.push({ jobId, falRequestId: null, status: 'PENDING', videoUrl: null, thumbnailUrl: null, durationSeconds: null });
+    }
+    const ad = {
+        id: adId,
+        analysisId: analysis.id,
+        status: 'PENDING',
+        createdAt: now,
+        updatedAt: now,
+        imageJobs,
+        videoJobs,
+        selectedImageUrl: null,
+        selectedVideoUrl: null,
+        adCopy: imageAdCopy ?? videoAdCopy ?? analysis.adCopies[0],
+    };
+    await cache_service_1.cacheService.set(`ad:meta:${adId}`, ad, AD_TTL);
+    await cache_service_1.cacheService.set(`ad:pending-campaign:${adId}`, publishData, AD_TTL);
+    logger_1.logger.info('Analysis done — generation jobs queued', { adId, campaignId, includesImage, includesVideo });
+    if (!includesImage && !includesVideo) {
+        await (0, orchestrator_1.tryQueuePublish)(adId);
+    }
+}
+function startAnalysisWorker() {
+    const worker = new bullmq_1.Worker(queue_config_1.QUEUE_NAMES.ANALYSIS, processAnalysisJob, {
+        connection: queue_config_1.redisConnection,
+        concurrency: 3,
+        lockDuration: 120_000,
+        lockRenewTime: 15_000,
+    });
+    worker.on('completed', (job) => {
+        logger_1.logger.info('Analysis worker job completed', { jobId: job.id, adId: job.data.adId });
+    });
+    worker.on('failed', async (job, err) => {
+        logger_1.logger.error('Analysis worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
+        if (job?.data.adId) {
+            await cache_service_1.cacheService.hset(`ad:${job.data.adId}`, 'analysisStatus', 'FAILED');
+            await cache_service_1.cacheService.hset(`ad:${job.data.adId}`, 'imageStatus', 'FAILED');
+            await cache_service_1.cacheService.hset(`ad:${job.data.adId}`, 'videoStatus', 'FAILED');
+            await (0, orchestrator_1.tryQueuePublish)(job.data.adId).catch(() => undefined);
+        }
+    });
+    logger_1.logger.info('Analysis worker started');
+    return worker;
+}
+//# sourceMappingURL=analysis.worker.js.map------------ ./dist/queues/workers/analysis.worker.js ------------
+------------ ./dist/queues/workers/video.worker.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.startVideoWorker = startVideoWorker;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("../queue.config");
+const fal_video_service_1 = require("../../services/fal/fal.video.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const gemini_service_1 = require("../../services/gemini/gemini.service");
+const orchestrator_1 = require("../orchestrator");
+const logger_1 = require("../../config/logger");
+const index_1 = require("../../config/index");
+const VIDEO_POLL_INTERVAL = 15_000;
+const VIDEO_MAX_POLLS = 40;
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function processVideoJob(job) {
+    const { adId, adCopy, sourceImageUrl } = job.data;
+    logger_1.logger.info('Starting video generation job', { adId, mock: index_1.config.mockGeneration });
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'PROCESSING');
+    if (index_1.config.mockGeneration) {
+        await sleep(3_000);
+        const fakeUrl = `https://v3b.fal.media/files/b/0a97d719/nTydaHrqT5C8CscV9lix1_video.mp4`;
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoUrl', fakeUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', fakeUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoDuration', '5');
+        logger_1.logger.info('Mock video completed', { adId });
+        await (0, orchestrator_1.tryQueuePublish)(adId);
+        return;
+    }
+    const headline = adCopy.headlines[0] ?? adCopy.format;
+    const description = adCopy.descriptions[0] ?? '';
+    const duration = job.data.videoOptions.duration ?? 5;
+    const brandContext = job.data.brandContext;
+    const prompt = brandContext
+        ? await gemini_service_1.geminiService.generateVideoPrompt(brandContext, { headline, description }, duration)
+        : `Short commercial advertisement. ${headline}. ${description}. Dynamic camera movement, cinematic color grade, professional lighting. ${duration} seconds.`;
+    let falRequestId;
+    if (sourceImageUrl) {
+        falRequestId = await fal_video_service_1.falVideoService.submitImageToVideoJob(sourceImageUrl, prompt, job.data.videoOptions);
+    }
+    else {
+        falRequestId = await fal_video_service_1.falVideoService.submitTextToVideoJob(prompt, job.data.videoOptions);
+    }
+    const isI2V = !!sourceImageUrl;
+    for (let i = 0; i < VIDEO_MAX_POLLS; i++) {
+        await sleep(VIDEO_POLL_INTERVAL);
+        const status = await fal_video_service_1.falVideoService.pollJobStatus(falRequestId, isI2V);
+        logger_1.logger.info('Seedance job status', { adId, falRequestId, status, poll: i + 1 });
+        if (status === 'IN_QUEUE' || status === 'IN_PROGRESS')
+            continue;
+        if (status === 'FAILED') {
+            await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'FAILED');
+            await (0, orchestrator_1.tryQueuePublish)(adId);
+            throw new Error(`Seedance job ${falRequestId} failed`);
+        }
+        const result = await fal_video_service_1.falVideoService.getJobResult(falRequestId, isI2V);
+        logger_1.logger.info('Seedance video generation completed', { adId, videoUrl: result.videoUrl });
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoUrl', result.videoUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', result.videoUrl);
+        if (result.thumbnailUrl)
+            await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoThumbnailUrl', result.thumbnailUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoDuration', String(result.durationSeconds));
+        await (0, orchestrator_1.tryQueuePublish)(adId);
+        return;
+    }
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'FAILED');
+    await (0, orchestrator_1.tryQueuePublish)(adId);
+    throw new Error(`Seedance job ${falRequestId} timed out after ${VIDEO_MAX_POLLS} polls`);
+}
+function startVideoWorker() {
+    const worker = new bullmq_1.Worker(queue_config_1.QUEUE_NAMES.VIDEO_GENERATION, processVideoJob, {
+        connection: queue_config_1.redisConnection,
+        concurrency: 2,
+        lockDuration: 900_000,
+        lockRenewTime: 15_000,
+    });
+    worker.on('completed', (job) => {
+        logger_1.logger.info('Video worker job completed', { jobId: job.id, adId: job.data.adId });
+    });
+    worker.on('failed', async (job, err) => {
+        logger_1.logger.error('Video worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
+        if (job?.data.adId) {
+            await cache_service_1.cacheService.hset(`ad:${job.data.adId}`, 'videoStatus', 'FAILED');
+            await (0, orchestrator_1.tryQueuePublish)(job.data.adId).catch(() => undefined);
+        }
+    });
+    logger_1.logger.info('Video worker started');
+    return worker;
+}
+//# sourceMappingURL=video.worker.js.map------------ ./dist/queues/workers/video.worker.js ------------
+------------ ./dist/queues/workers/publish.worker.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.startPublishWorker = startPublishWorker;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("../queue.config");
+const meta_campaign_service_1 = require("../../services/meta/meta.campaign.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const logger_1 = require("../../config/logger");
+const index_1 = require("../../config/index");
+async function processPublishJob(job) {
+    const { internalCampaignId, adId } = job.data;
+    const completed = job.data.completedSteps ?? [];
+    // Publish worker is only queued by the orchestrator AFTER image+video are done
+    logger_1.logger.info('Processing Meta publish job', { internalCampaignId, adId });
+    await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'publishStatus', 'PUBLISHING');
+    let metaCampaignId;
+    let metaAdSetId;
+    let metaCreativeId;
+    let metaAdId;
+    const existing = await cache_service_1.cacheService.hgetall(`campaign:${internalCampaignId}`);
+    if (existing) {
+        metaCampaignId = existing['metaCampaignId'];
+        metaAdSetId = existing['metaAdSetId'];
+        metaCreativeId = existing['metaCreativeId'];
+        metaAdId = existing['metaAdId'];
+    }
+    //Create campaign
+    if (!completed.includes('campaign') || !metaCampaignId) {
+        metaCampaignId = await meta_campaign_service_1.metaCampaignService.createCampaign(job.data.campaignParams);
+        await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'metaCampaignId', metaCampaignId);
+        await job.updateData({ ...job.data, completedSteps: [...completed, 'campaign'] });
+        completed.push('campaign');
+    }
+    // Step 2: Create ad set
+    if (!completed.includes('adset') || !metaAdSetId) {
+        metaAdSetId = await meta_campaign_service_1.metaCampaignService.createAdSet(metaCampaignId, job.data.adSetParams);
+        await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'metaAdSetId', metaAdSetId);
+        await job.updateData({ ...job.data, completedSteps: [...completed, 'adset'] });
+        completed.push('adset');
+    }
+    // Step 3: Create ad creative
+    if (!completed.includes('creative') || !metaCreativeId) {
+        const adData = await cache_service_1.cacheService.hgetall(`ad:${adId}`);
+        const imageUrl = adData?.['selectedImageUrl'] ?? adData?.['imageUrl'] ?? null;
+        const videoUrl = adData?.['selectedVideoUrl'] ?? adData?.['videoUrl'] ?? null;
+        // Read ad copy from the ad metadata snapshot
+        const adMeta = await cache_service_1.cacheService.get(`ad:meta:${adId}`);
+        const headline = adMeta?.adCopy?.headlines?.[0] ?? 'Discover More';
+        const description = adMeta?.adCopy?.descriptions?.[0] ?? 'Check us out today.';
+        const websiteUrl = existing?.['websiteUrl'] ?? 'https://example.com';
+        // pageId: from campaign creation request, then config default, then throw
+        const pageId = existing?.['pageId'] ?? index_1.config.meta.pageId;
+        if (!pageId) {
+            throw new Error('Meta Page ID is required for ad creative. Set META_PAGE_ID in .env or pass pageId in campaign request.');
+        }
+        metaCreativeId = await meta_campaign_service_1.metaCampaignService.createAdCreative(pageId, imageUrl, videoUrl, headline, description, websiteUrl, 'LEARN_MORE');
+        await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'metaCreativeId', metaCreativeId);
+        await job.updateData({ ...job.data, completedSteps: [...completed, 'creative'] });
+        completed.push('creative');
+    }
+    // Step 4: Create ad
+    if (!completed.includes('ad') || !metaAdId) {
+        if (!metaAdSetId)
+            throw new Error('metaAdSetId missing before createAd step');
+        if (!metaCreativeId)
+            throw new Error('metaCreativeId missing before createAd step');
+        metaAdId = await meta_campaign_service_1.metaCampaignService.createAd(metaAdSetId, metaCreativeId, {
+            name: job.data.campaignParams.name,
+            status: 'ACTIVE',
+        });
+        await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'metaAdId', metaAdId);
+    }
+    await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'publishStatus', 'PUBLISHED');
+    await cache_service_1.cacheService.hset(`campaign:${internalCampaignId}`, 'metaStatus', 'ACTIVE');
+    logger_1.logger.info('Meta campaign published successfully', {
+        internalCampaignId,
+        metaCampaignId,
+        metaAdSetId,
+        metaCreativeId,
+        metaAdId,
+    });
+}
+function startPublishWorker() {
+    const worker = new bullmq_1.Worker(queue_config_1.QUEUE_NAMES.META_PUBLISH, processPublishJob, {
+        connection: queue_config_1.redisConnection,
+        concurrency: 3,
+        lockDuration: 120_000,
+        lockRenewTime: 15_000,
+    });
+    worker.on('completed', (job) => {
+        logger_1.logger.info('Publish worker job completed', {
+            jobId: job.id,
+            campaignId: job.data.internalCampaignId,
+        });
+    });
+    worker.on('failed', (job, err) => {
+        if (job) {
+            cache_service_1.cacheService
+                .hset(`campaign:${job.data.internalCampaignId}`, 'publishStatus', 'FAILED')
+                .catch(() => undefined);
+        }
+        logger_1.logger.error('Publish worker job failed', {
+            jobId: job?.id,
+            campaignId: job?.data.internalCampaignId,
+            err: err.message,
+        });
+    });
+    logger_1.logger.info('Publish worker started');
+    return worker;
+}
+//# sourceMappingURL=publish.worker.js.map------------ ./dist/queues/workers/publish.worker.js ------------
+------------ ./dist/queues/workers/image.worker.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.startImageWorker = startImageWorker;
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("../queue.config");
+const openai_image_service_1 = require("../../services/openai/openai.image.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const gemini_service_1 = require("../../services/gemini/gemini.service");
+const orchestrator_1 = require("../orchestrator");
+const logger_1 = require("../../config/logger");
+const index_1 = require("../../config/index");
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function processImageJob(job) {
+    const { adId, adCopy } = job.data;
+    logger_1.logger.info('Starting image generation job', { adId, mock: index_1.config.mockGeneration });
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageStatus', 'PROCESSING');
+    if (index_1.config.mockGeneration) {
+        await sleep(2_000);
+        const fakeUrl = `https://picsum.photos/seed/${adId}/1024/1024`;
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageUrl', fakeUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'selectedImageUrl', fakeUrl);
+        logger_1.logger.info('Mock image completed', { adId, fakeUrl });
+        await (0, orchestrator_1.tryQueuePublish)(adId);
+        return;
+    }
+    const headline = adCopy.headlines[0] ?? adCopy.format;
+    const description = adCopy.descriptions[0] ?? '';
+    const brandContext = job.data.brandContext;
+    const prompt = brandContext
+        ? await gemini_service_1.geminiService.generateImagePrompt(brandContext, { headline, description })
+        : `Professional advertisement photograph. ${headline}. ${description}. Commercial product photography, dramatic lighting, high detail, 4K quality.`;
+    const result = await openai_image_service_1.openaiImageService.generateImage(prompt, {
+        numImages: job.data.imageOptions.numImages ?? 1,
+    });
+    let primaryImageUrl = result.imageUrls[0] ?? '';
+    if (primaryImageUrl.startsWith('data:image/')) {
+        const base64 = primaryImageUrl.split(',')[1] ?? '';
+        const buffer = Buffer.from(base64, 'base64');
+        const dir = path_1.default.join(process.cwd(), 'public', 'generated');
+        await fs_1.default.promises.mkdir(dir, { recursive: true });
+        await fs_1.default.promises.writeFile(path_1.default.join(dir, `${adId}.png`), buffer);
+        primaryImageUrl = `/generated/${adId}.png`;
+        logger_1.logger.info('Image saved to disk', { adId, path: primaryImageUrl });
+    }
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageStatus', 'COMPLETED');
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageUrl', primaryImageUrl);
+    await cache_service_1.cacheService.hset(`ad:${adId}`, 'selectedImageUrl', primaryImageUrl);
+    logger_1.logger.info('Image generation completed', { adId });
+    await (0, orchestrator_1.tryQueuePublish)(adId);
+}
+function startImageWorker() {
+    const worker = new bullmq_1.Worker(queue_config_1.QUEUE_NAMES.IMAGE_GENERATION, processImageJob, {
+        connection: queue_config_1.redisConnection,
+        concurrency: 5,
+        lockDuration: 300_000,
+        lockRenewTime: 10_000,
+    });
+    worker.on('completed', (job) => {
+        logger_1.logger.info('Image worker job completed', { jobId: job.id, adId: job.data.adId });
+    });
+    worker.on('failed', async (job, err) => {
+        logger_1.logger.error('Image worker job failed', { jobId: job?.id, adId: job?.data.adId, err: err.message });
+        if (job?.data.adId) {
+            await cache_service_1.cacheService.hset(`ad:${job.data.adId}`, 'imageStatus', 'FAILED');
+            await (0, orchestrator_1.tryQueuePublish)(job.data.adId).catch(() => undefined);
+        }
+    });
+    logger_1.logger.info('Image worker started');
+    return worker;
+}
+//# sourceMappingURL=image.worker.js.map------------ ./dist/queues/workers/image.worker.js ------------
+------------ ./dist/queues/analysis.queue.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.analysisQueue = void 0;
+const bullmq_1 = require("bullmq");
+const queue_config_1 = require("./queue.config");
+exports.analysisQueue = new bullmq_1.Queue(queue_config_1.QUEUE_NAMES.ANALYSIS, {
+    connection: queue_config_1.redisConnection,
+    defaultJobOptions: queue_config_1.defaultJobOptions,
+});
+//# sourceMappingURL=analysis.queue.js.map------------ ./dist/queues/analysis.queue.js ------------
+------------ ./dist/queues/orchestrator.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.tryQueuePublish = tryQueuePublish;
+// import { publishQueue } from './publish.queue';
+const redis_1 = require("../config/redis");
+const logger_1 = require("../config/logger");
+async function tryQueuePublish(adId) {
+    const redis = (0, redis_1.getRedis)();
+    const imageStatus = await redis.hget(`ad:${adId}`, 'imageStatus');
+    const videoStatus = await redis.hget(`ad:${adId}`, 'videoStatus');
+    const imageDone = ['COMPLETED', 'SKIPPED', 'FAILED'].includes(imageStatus ?? '');
+    const videoDone = ['COMPLETED', 'SKIPPED', 'FAILED'].includes(videoStatus ?? '');
+    if (!imageDone || !videoDone) {
+        logger_1.logger.info('Ad not fully ready yet, skipping publish queue', { adId, imageStatus, videoStatus });
+        return;
+    }
+    // SETNX: only the first caller gets 1 back — prevents duplicate publish jobs
+    const claimed = await redis.setnx(`ad:publish-lock:${adId}`, '1');
+    if (claimed === 0) {
+        logger_1.logger.info('Publish job already queued by other worker', { adId });
+        return;
+    }
+    await redis.expire(`ad:publish-lock:${adId}`, 86400);
+    // Load the pending campaign params saved by launch.service
+    const raw = await redis.get(`ad:pending-campaign:${adId}`);
+    if (!raw) {
+        logger_1.logger.info('No pending campaign for ad, skipping publish', { adId });
+        return;
+    }
+    const jobData = JSON.parse(raw);
+    // await publishQueue.add('publish-campaign', jobData);
+    logger_1.logger.info("SKIPPING....");
+    logger_1.logger.info('Publish job queued by orchestrator', { adId, campaignId: jobData.internalCampaignId });
+}
+//# sourceMappingURL=orchestrator.js.map------------ ./dist/queues/orchestrator.js ------------
+------------ ./dist/errors/ExternalServiceError.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ExternalServiceError = void 0;
+const AppError_1 = require("./AppError");
+class ExternalServiceError extends AppError_1.AppError {
+    statusCode = 502;
+    errorCode = 'EXTERNAL_SERVICE_ERROR';
+    service;
+    constructor(service, message, options) {
+        super(`${service}: ${message}`, options);
+        this.service = service;
+    }
+}
+exports.ExternalServiceError = ExternalServiceError;
+//# sourceMappingURL=ExternalServiceError.js.map------------ ./dist/errors/ExternalServiceError.js ------------
+------------ ./dist/errors/ValidationError.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ValidationError = void 0;
+const AppError_1 = require("./AppError");
+class ValidationError extends AppError_1.AppError {
+    statusCode = 400;
+    errorCode = 'VALIDATION_ERROR';
+    details;
+    constructor(message, details = []) {
+        super(message);
+        this.details = details;
+    }
+}
+exports.ValidationError = ValidationError;
+//# sourceMappingURL=ValidationError.js.map------------ ./dist/errors/ValidationError.js ------------
+------------ ./dist/errors/NotFoundError.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.NotFoundError = void 0;
+const AppError_1 = require("./AppError");
+class NotFoundError extends AppError_1.AppError {
+    statusCode = 404;
+    errorCode = 'NOT_FOUND';
+    constructor(resource, id) {
+        super(id ? `${resource} '${id}' not found` : `${resource} not found`);
+    }
+}
+exports.NotFoundError = NotFoundError;
+//# sourceMappingURL=NotFoundError.js.map------------ ./dist/errors/NotFoundError.js ------------
+------------ ./dist/errors/AppError.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.AppError = void 0;
+class AppError extends Error {
+    isOperational = true;
+    timestamp;
+    requestId;
+    constructor(message, options) {
+        super(message);
+        this.name = this.constructor.name;
+        this.timestamp = new Date().toISOString();
+        if (options?.cause)
+            this.cause = options.cause;
+        if (options?.requestId)
+            this.requestId = options.requestId;
+        Error.captureStackTrace(this, this.constructor);
+    }
+}
+exports.AppError = AppError;
+//# sourceMappingURL=AppError.js.map------------ ./dist/errors/AppError.js ------------
+------------ ./dist/modules/ads/ads.routes.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const asyncHandler_1 = require("../../utils/asyncHandler");
+const validate_1 = require("../../middleware/validate");
+const ads_controller_1 = require("./ads.controller");
+const ads_schema_1 = require("./ads.schema");
+const router = (0, express_1.Router)();
+router.post('/generate', (0, validate_1.validate)(ads_schema_1.generateAdsSchema), (0, asyncHandler_1.asyncHandler)((req, res) => ads_controller_1.adsController.generate(req, res)));
+router.post('/:id/recover', (0, asyncHandler_1.asyncHandler)((req, res) => ads_controller_1.adsController.recover(req, res)));
+router.get('/:id/status', (0, asyncHandler_1.asyncHandler)((req, res) => ads_controller_1.adsController.getStatus(req, res)));
+router.get('/:id', (0, asyncHandler_1.asyncHandler)((req, res) => ads_controller_1.adsController.getById(req, res)));
+exports.default = router;
+//# sourceMappingURL=ads.routes.js.map------------ ./dist/modules/ads/ads.routes.js ------------
+------------ ./dist/modules/ads/ads.schema.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.generateAdsSchema = void 0;
+const zod_1 = require("zod");
+exports.generateAdsSchema = zod_1.z.object({
+    analysisId: zod_1.z.string().min(1, 'analysisId is required'),
+    formats: zod_1.z
+        .array(zod_1.z.enum(['SINGLE_IMAGE', 'VIDEO']))
+        .optional()
+        .default(['SINGLE_IMAGE', 'VIDEO']),
+    imageOptions: zod_1.z
+        .object({
+        width: zod_1.z.number().int().min(256).max(2048).optional().default(1024),
+        height: zod_1.z.number().int().min(256).max(2048).optional().default(1024),
+        numImages: zod_1.z.number().int().min(1).max(4).optional().default(3),
+        guidanceScale: zod_1.z.number().min(1).max(20).optional().default(3.5),
+    })
+        .optional()
+        .default({}),
+    videoOptions: zod_1.z
+        .object({
+        duration: zod_1.z.union([zod_1.z.literal(5), zod_1.z.literal(10), zod_1.z.literal(15)]).optional().default(5),
+        aspectRatio: zod_1.z.enum(['16:9', '9:16', '1:1']).optional().default('16:9'),
+    })
+        .optional()
+        .default({}),
+});
+//# sourceMappingURL=ads.schema.js.map------------ ./dist/modules/ads/ads.schema.js ------------
+------------ ./dist/modules/ads/ads.controller.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.adsController = exports.AdsController = void 0;
+const http_status_codes_1 = require("http-status-codes");
+const ads_service_1 = require("./ads.service");
+class AdsController {
+    async generate(req, res) {
+        const ad = await ads_service_1.adsService.generateAds(req.body);
+        res.status(http_status_codes_1.StatusCodes.ACCEPTED).json({ success: true, data: ad });
+    }
+    async getById(req, res) {
+        const ad = await ads_service_1.adsService.getById(req.params['id'] ?? '');
+        res.json({ success: true, data: ad });
+    }
+    async getStatus(req, res) {
+        const status = await ads_service_1.adsService.getStatus(req.params['id'] ?? '');
+        res.json({ success: true, data: status });
+    }
+    async recover(req, res) {
+        const { falRequestId } = req.body;
+        await ads_service_1.adsService.recoverVideo(req.params['id'] ?? '', falRequestId);
+        res.json({ success: true, message: 'Recovered successfully' });
+    }
+}
+exports.AdsController = AdsController;
+exports.adsController = new AdsController();
+//# sourceMappingURL=ads.controller.js.map------------ ./dist/modules/ads/ads.controller.js ------------
+------------ ./dist/modules/ads/ads.service.js ------------
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.adsService = exports.AdsService = void 0;
+const uuid_1 = require("uuid");
+const image_queue_1 = require("../../queues/image.queue");
+const video_queue_1 = require("../../queues/video.queue");
+const cache_service_1 = require("../../services/cache/cache.service");
+const analysis_service_1 = require("../analysis/analysis.service");
+const NotFoundError_1 = require("../../errors/NotFoundError");
+const logger_1 = require("../../config/logger");
+const AD_TTL = 30 * 24 * 60 * 60;
+class AdsService {
+    async generateAds(input) {
+        const analysis = await analysis_service_1.analysisService.getById(input.analysisId);
+        const adId = (0, uuid_1.v4)();
+        const now = new Date().toISOString();
+        const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];
+        const videoAdCopy = analysis.adCopies.find((c) => c.format === 'VIDEO') ?? analysis.adCopies[0];
+        if (!imageAdCopy)
+            throw new NotFoundError_1.NotFoundError('AdCopy', 'no ad copies in analysis');
+        const primaryProduct = analysis.products[0];
+        const brandContext = {
+            name: analysis.brand.name,
+            tagline: analysis.brand.tagline,
+            tone: analysis.brand.tone,
+            primaryColor: analysis.brand.primaryColor,
+            usps: analysis.usps,
+            keywords: analysis.keywords,
+            primaryProduct: primaryProduct
+                ? `${primaryProduct.name}: ${primaryProduct.description}`
+                : null,
+            audience: [
+                analysis.audience.ageRange,
+                ...analysis.audience.interests.slice(0, 3),
+                ...analysis.audience.demographics.slice(0, 2),
+            ].filter(Boolean).join(', '),
+        };
+        const imageJobs = [];
+        const videoJobs = [];
+        const includesImage = input.formats.includes('SINGLE_IMAGE');
+        const includesVideo = input.formats.includes('VIDEO');
+        if (includesImage) {
+            const jobId = (0, uuid_1.v4)();
+            await image_queue_1.imageQueue.add('generate-image', {
+                adId,
+                analysisId: input.analysisId,
+                adCopy: imageAdCopy,
+                brandContext,
+                imageOptions: {
+                    width: input.imageOptions.width ?? 1024,
+                    height: input.imageOptions.height ?? 1024,
+                    numImages: input.imageOptions.numImages ?? 1,
+                    guidanceScale: input.imageOptions.guidanceScale ?? 3.5,
+                },
+            }, { jobId });
+            imageJobs.push({
+                jobId,
+                falRequestId: null,
+                status: 'PENDING',
+                imageUrl: null,
+                thumbnailUrl: null,
+                seed: null,
+            });
+        }
+        if (includesVideo) {
+            const jobId = (0, uuid_1.v4)();
+            await video_queue_1.videoQueue.add('generate-video', {
+                adId,
+                analysisId: input.analysisId,
+                adCopy: videoAdCopy,
+                brandContext,
+                videoOptions: {
+                    duration: input.videoOptions.duration ?? 5,
+                    aspectRatio: input.videoOptions.aspectRatio ?? '16:9',
+                },
+            }, { jobId });
+            videoJobs.push({
+                jobId,
+                falRequestId: null,
+                status: 'PENDING',
+                videoUrl: null,
+                thumbnailUrl: null,
+                durationSeconds: null,
+            });
+        }
+        const ad = {
+            id: adId,
+            analysisId: input.analysisId,
+            status: 'PENDING',
+            createdAt: now,
+            updatedAt: now,
+            imageJobs,
+            videoJobs,
+            selectedImageUrl: null,
+            selectedVideoUrl: null,
+            adCopy: imageAdCopy,
+        };
+        await cache_service_1.cacheService.set(`ad:meta:${adId}`, ad, AD_TTL);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'status', 'PENDING');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageStatus', includesImage ? 'PENDING' : 'SKIPPED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', includesVideo ? 'PENDING' : 'SKIPPED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'analysisId', input.analysisId);
+        logger_1.logger.info('Ad generation queued', { adId, imageJobs: imageJobs.length, videoJobs: videoJobs.length });
+        return ad;
+    }
+    async getById(adId) {
+        const meta = await cache_service_1.cacheService.get(`ad:meta:${adId}`);
+        if (!meta)
+            throw new NotFoundError_1.NotFoundError('Ad', adId);
+        const liveData = await cache_service_1.cacheService.hgetall(`ad:${adId}`);
+        if (liveData) {
+            meta.status = liveData['status'] ?? meta.status;
+            meta.updatedAt = new Date().toISOString();
+            if (liveData['selectedImageUrl'])
+                meta.selectedImageUrl = liveData['selectedImageUrl'];
+            if (liveData['selectedVideoUrl'])
+                meta.selectedVideoUrl = liveData['selectedVideoUrl'];
+            if (meta.imageJobs[0] && liveData['imageStatus']) {
+                meta.imageJobs[0].status = liveData['imageStatus'];
+                if (liveData['imageUrl'])
+                    meta.imageJobs[0].imageUrl = liveData['imageUrl'];
+            }
+            if (meta.videoJobs[0] && liveData['videoStatus']) {
+                meta.videoJobs[0].status = liveData['videoStatus'];
+                if (liveData['videoUrl'])
+                    meta.videoJobs[0].videoUrl = liveData['videoUrl'];
+                if (liveData['videoDuration']) {
+                    meta.videoJobs[0].durationSeconds = parseInt(liveData['videoDuration'], 10);
+                }
+            }
+        }
+        return meta;
+    }
+    async recoverVideo(adId, falRequestId) {
+        const meta = await cache_service_1.cacheService.get(`ad:meta:${adId}`);
+        if (!meta)
+            throw new NotFoundError_1.NotFoundError('Ad', adId);
+        const { falVideoService } = await Promise.resolve().then(() => __importStar(require('../../services/fal/fal.video.service')));
+        const isI2V = !!meta.selectedImageUrl;
+        const result = await falVideoService.getJobResult(falRequestId, isI2V);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', 'COMPLETED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoUrl', result.videoUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'selectedVideoUrl', result.videoUrl);
+        if (result.thumbnailUrl)
+            await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoThumbnailUrl', result.thumbnailUrl);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoDuration', String(result.durationSeconds));
+        logger_1.logger.info('Recovered video from fal', { adId, falRequestId, videoUrl: result.videoUrl });
+    }
+    async getStatus(adId) {
+        const data = await cache_service_1.cacheService.hgetall(`ad:${adId}`);
+        if (!data)
+            throw new NotFoundError_1.NotFoundError('Ad', adId);
+        return {
+            adId,
+            status: data['status'] ?? 'UNKNOWN',
+            analysisStatus: data['analysisStatus'] ?? 'UNKNOWN',
+            imageStatus: data['imageStatus'] ?? 'UNKNOWN',
+            videoStatus: data['videoStatus'] ?? 'UNKNOWN',
+            imageUrl: data['selectedImageUrl'] ?? null,
+            videoUrl: data['selectedVideoUrl'] ?? null,
+        };
+    }
+}
+exports.AdsService = AdsService;
+exports.adsService = new AdsService();
+//# sourceMappingURL=ads.service.js.map------------ ./dist/modules/ads/ads.service.js ------------
+------------ ./dist/modules/metrics/metrics.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.metricsService = exports.MetricsService = void 0;
+const meta_insights_service_1 = require("../../services/meta/meta.insights.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const NotFoundError_1 = require("../../errors/NotFoundError");
+class MetricsService {
+    async getCampaignMetrics(internalCampaignId, since, until) {
+        const liveData = await cache_service_1.cacheService.hgetall(`campaign:${internalCampaignId}`);
+        if (!liveData)
+            throw new NotFoundError_1.NotFoundError('Campaign', internalCampaignId);
+        const metaCampaignId = liveData['metaCampaignId'];
+        if (!metaCampaignId) {
+            return [];
+        }
+        return meta_insights_service_1.metaInsightsService.getCampaignInsights(metaCampaignId, since, until);
+    }
+    async getAdMetrics(internalAdId, since, until) {
+        const liveData = await cache_service_1.cacheService.hgetall(`ad:${internalAdId}`);
+        if (!liveData)
+            throw new NotFoundError_1.NotFoundError('Ad', internalAdId);
+        const metaAdId = liveData['metaAdId'];
+        if (!metaAdId)
+            return [];
+        return meta_insights_service_1.metaInsightsService.getAdInsights(metaAdId, since, until);
+    }
+    async getSummary(since, until) {
+        return meta_insights_service_1.metaInsightsService.getAccountSummary(since, until);
+    }
+}
+exports.MetricsService = MetricsService;
+exports.metricsService = new MetricsService();
+//# sourceMappingURL=metrics.service.js.map------------ ./dist/modules/metrics/metrics.service.js ------------
+------------ ./dist/modules/metrics/metrics.controller.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.metricsController = exports.MetricsController = void 0;
+const metrics_service_1 = require("./metrics.service");
+class MetricsController {
+    async getCampaignMetrics(req, res) {
+        const { since, until } = req.query;
+        const metrics = await metrics_service_1.metricsService.getCampaignMetrics(req.params['id'] ?? '', since, until);
+        res.json({ success: true, data: metrics });
+    }
+    async getAdMetrics(req, res) {
+        const { since, until } = req.query;
+        const metrics = await metrics_service_1.metricsService.getAdMetrics(req.params['adId'] ?? '', since, until);
+        res.json({ success: true, data: metrics });
+    }
+    async getSummary(req, res) {
+        const { since, until } = req.query;
+        const summary = await metrics_service_1.metricsService.getSummary(since, until);
+        res.json({ success: true, data: summary });
+    }
+}
+exports.MetricsController = MetricsController;
+exports.metricsController = new MetricsController();
+//# sourceMappingURL=metrics.controller.js.map------------ ./dist/modules/metrics/metrics.controller.js ------------
+------------ ./dist/modules/metrics/metrics.routes.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const asyncHandler_1 = require("../../utils/asyncHandler");
+const validate_1 = require("../../middleware/validate");
+const metrics_controller_1 = require("./metrics.controller");
+const metrics_schema_1 = require("./metrics.schema");
+const router = (0, express_1.Router)();
+router.get('/campaigns/:id', (0, validate_1.validateQuery)(metrics_schema_1.dateRangeSchema), (0, asyncHandler_1.asyncHandler)((req, res) => metrics_controller_1.metricsController.getCampaignMetrics(req, res)));
+router.get('/ads/:adId', (0, validate_1.validateQuery)(metrics_schema_1.dateRangeSchema), (0, asyncHandler_1.asyncHandler)((req, res) => metrics_controller_1.metricsController.getAdMetrics(req, res)));
+router.get('/summary', (0, validate_1.validateQuery)(metrics_schema_1.dateRangeSchema), (0, asyncHandler_1.asyncHandler)((req, res) => metrics_controller_1.metricsController.getSummary(req, res)));
+exports.default = router;
+//# sourceMappingURL=metrics.routes.js.map------------ ./dist/modules/metrics/metrics.routes.js ------------
+------------ ./dist/modules/metrics/metrics.schema.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.dateRangeSchema = void 0;
+const zod_1 = require("zod");
+exports.dateRangeSchema = zod_1.z.object({
+    since: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format: YYYY-MM-DD'),
+    until: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format: YYYY-MM-DD'),
+});
+//# sourceMappingURL=metrics.schema.js.map------------ ./dist/modules/metrics/metrics.schema.js ------------
+------------ ./dist/modules/analysis/analysis.controller.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.analysisController = exports.AnalysisController = void 0;
+const http_status_codes_1 = require("http-status-codes");
+const analysis_service_1 = require("./analysis.service");
+class AnalysisController {
+    async create(req, res) {
+        const { url } = req.body;
+        const analysis = await analysis_service_1.analysisService.create(url);
+        res.status(http_status_codes_1.StatusCodes.CREATED).json({ success: true, data: analysis });
+    }
+    async getById(req, res) {
+        const analysis = await analysis_service_1.analysisService.getById(req.params['id'] ?? '');
+        res.json({ success: true, data: analysis });
+    }
+}
+exports.AnalysisController = AnalysisController;
+exports.analysisController = new AnalysisController();
+//# sourceMappingURL=analysis.controller.js.map------------ ./dist/modules/analysis/analysis.controller.js ------------
+------------ ./dist/modules/analysis/analysis.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.analysisService = exports.AnalysisService = void 0;
+const uuid_1 = require("uuid");
+const gemini_service_1 = require("../../services/gemini/gemini.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const urlValidator_1 = require("../../utils/urlValidator");
+const NotFoundError_1 = require("../../errors/NotFoundError");
+const logger_1 = require("../../config/logger");
+const index_1 = require("../../config/index");
+const ANALYSIS_TTL = 7 * 24 * 60 * 60;
+function makeMockAnalysis(url) {
+    return {
+        id: (0, uuid_1.v4)(),
+        url,
+        createdAt: new Date().toISOString(),
+        brand: {
+            name: 'Mock Brand',
+            tagline: 'Quality you can trust',
+            tone: 'professional',
+            primaryColor: '#2563EB',
+        },
+        products: [
+            {
+                name: 'Flagship Product',
+                description: 'The best product for modern consumers',
+                keyFeatures: ['Fast', 'Reliable', 'Affordable'],
+                priceRange: '$49 – $99',
+            },
+        ],
+        audience: {
+            ageRange: '25-45',
+            interests: ['technology', 'productivity', 'innovation'],
+            painPoints: ['wasted time', 'high costs'],
+            demographics: ['urban professionals', 'small business owners'],
+        },
+        usps: ['Best in class quality', 'Fast delivery', '30-day money back'],
+        keywords: ['quality', 'trusted', 'innovative', 'reliable'],
+        adCopies: [
+            {
+                format: 'SINGLE_IMAGE',
+                headlines: ['Discover Mock Brand', 'Quality You Can Trust', 'Try It Today'],
+                descriptions: [
+                    'Experience the best flagship product on the market. Fast, reliable, and affordable.',
+                    'Join thousands of happy customers. 30-day money back guarantee.',
+                ],
+                ctas: ['SHOP_NOW', 'LEARN_MORE'],
+                hashtags: ['#MockBrand', '#Quality', '#Innovation'],
+            },
+            {
+                format: 'VIDEO',
+                headlines: ['See It In Action', 'Transform Your Day', 'The Future Is Here'],
+                descriptions: [
+                    'Watch how Mock Brand changes everything. Try risk-free for 30 days.',
+                ],
+                ctas: ['WATCH_MORE', 'SHOP_NOW'],
+                hashtags: ['#MockBrand', '#Innovation'],
+            },
+        ],
+    };
+}
+class AnalysisService {
+    async create(url) {
+        (0, urlValidator_1.validateUrl)(url);
+        if (index_1.config.mockGeneration) {
+            const analysis = makeMockAnalysis(url);
+            await cache_service_1.cacheService.set(`analysis:${analysis.id}`, analysis, ANALYSIS_TTL);
+            logger_1.logger.info('Mock analysis created', { analysisId: analysis.id, url });
+            return analysis;
+        }
+        logger_1.logger.info('Starting website analysis', { url });
+        const analysis = await gemini_service_1.geminiService.analyzeWebsite(url);
+        await cache_service_1.cacheService.set(`analysis:${analysis.id}`, analysis, ANALYSIS_TTL);
+        logger_1.logger.info('Analysis stored', { analysisId: analysis.id });
+        return analysis;
+    }
+    async getById(id) {
+        const analysis = await cache_service_1.cacheService.get(`analysis:${id}`);
+        if (!analysis)
+            throw new NotFoundError_1.NotFoundError('Analysis', id);
+        return analysis;
+    }
+}
+exports.AnalysisService = AnalysisService;
+exports.analysisService = new AnalysisService();
+//# sourceMappingURL=analysis.service.js.map------------ ./dist/modules/analysis/analysis.service.js ------------
+------------ ./dist/modules/analysis/analysis.routes.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const asyncHandler_1 = require("../../utils/asyncHandler");
+const validate_1 = require("../../middleware/validate");
+const analysis_controller_1 = require("./analysis.controller");
+const analysis_schema_1 = require("./analysis.schema");
+const router = (0, express_1.Router)();
+router.post('/', (0, validate_1.validate)(analysis_schema_1.createAnalysisSchema), (0, asyncHandler_1.asyncHandler)((req, res) => analysis_controller_1.analysisController.create(req, res)));
+router.get('/:id', (0, asyncHandler_1.asyncHandler)((req, res) => analysis_controller_1.analysisController.getById(req, res)));
+exports.default = router;
+//# sourceMappingURL=analysis.routes.js.map------------ ./dist/modules/analysis/analysis.routes.js ------------
+------------ ./dist/modules/analysis/analysis.schema.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.createAnalysisSchema = void 0;
+const zod_1 = require("zod");
+exports.createAnalysisSchema = zod_1.z.object({
+    url: zod_1.z.string().url('Must be a valid URL'),
+    formats: zod_1.z
+        .array(zod_1.z.enum(['SINGLE_IMAGE', 'VIDEO']))
+        .optional()
+        .default(['SINGLE_IMAGE', 'VIDEO']),
+});
+//# sourceMappingURL=analysis.schema.js.map------------ ./dist/modules/analysis/analysis.schema.js ------------
+------------ ./dist/modules/launch/launch.schema.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.launchSchema = void 0;
+const zod_1 = require("zod");
+exports.launchSchema = zod_1.z.object({
+    url: zod_1.z.string().url('Must be a valid URL'),
+    campaignName: zod_1.z.string().min(1).max(100),
+    objective: zod_1.z
+        .enum(['OUTCOME_TRAFFIC', 'OUTCOME_AWARENESS', 'OUTCOME_LEADS', 'OUTCOME_SALES'])
+        .default('OUTCOME_TRAFFIC'),
+    dailyBudget: zod_1.z.number().int().min(100, 'Minimum daily budget is 100 cents').default(1000),
+    bidStrategy: zod_1.z.string().default('LOWEST_COST_WITHOUT_CAP'),
+    targeting: zod_1.z
+        .object({
+        ageMin: zod_1.z.number().int().min(13).max(65).default(18),
+        ageMax: zod_1.z.number().int().min(13).max(65).default(65),
+        genders: zod_1.z.array(zod_1.z.union([zod_1.z.literal(1), zod_1.z.literal(2)])).default([1, 2]),
+        geoLocations: zod_1.z.object({
+            countries: zod_1.z.array(zod_1.z.string()).optional(),
+            cities: zod_1.z
+                .array(zod_1.z.object({ key: zod_1.z.string(), name: zod_1.z.string(), radius: zod_1.z.number().default(25) }))
+                .optional(),
+        }),
+        interests: zod_1.z.array(zod_1.z.object({ id: zod_1.z.string(), name: zod_1.z.string() })).optional(),
+    })
+        .default({ geoLocations: { countries: ['US'] } }),
+    pageId: zod_1.z.string().optional(),
+    websiteUrl: zod_1.z.string().url().optional(),
+    schedule: zod_1.z
+        .object({
+        startTime: zod_1.z.string().default(() => new Date().toISOString()),
+        endTime: zod_1.z.string().nullable().optional().default(null),
+    })
+        .default({}),
+    formats: zod_1.z
+        .array(zod_1.z.enum(['SINGLE_IMAGE', 'VIDEO']))
+        .default(['SINGLE_IMAGE', 'VIDEO']),
+    imageOptions: zod_1.z
+        .object({
+        numImages: zod_1.z.number().int().min(1).max(4).optional().default(1),
+    })
+        .default({}),
+});
+//# sourceMappingURL=launch.schema.js.map------------ ./dist/modules/launch/launch.schema.js ------------
+------------ ./dist/modules/launch/launch.routes.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const asyncHandler_1 = require("../../utils/asyncHandler");
+const validate_1 = require("../../middleware/validate");
+const launch_controller_1 = require("./launch.controller");
+const launch_schema_1 = require("./launch.schema");
+const router = (0, express_1.Router)();
+router.post('/', (0, validate_1.validate)(launch_schema_1.launchSchema), (0, asyncHandler_1.asyncHandler)((req, res) => launch_controller_1.launchController.launch(req, res)));
+router.get('/status/:id', (0, asyncHandler_1.asyncHandler)((req, res) => launch_controller_1.launchController.getStatus(req, res)));
+exports.default = router;
+//# sourceMappingURL=launch.routes.js.map------------ ./dist/modules/launch/launch.routes.js ------------
+------------ ./dist/modules/launch/launch.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.launchService = exports.LaunchService = void 0;
+const uuid_1 = require("uuid");
+const analysis_queue_1 = require("../../queues/analysis.queue");
+const cache_service_1 = require("../../services/cache/cache.service");
+const index_1 = require("../../config/index");
+const logger_1 = require("../../config/logger");
+const CAMPAIGN_TTL = 90 * 24 * 60 * 60;
+class LaunchService {
+    async launch(input) {
+        const adId = (0, uuid_1.v4)();
+        const campaignId = (0, uuid_1.v4)();
+        const now = new Date().toISOString();
+        const pageId = input.pageId ?? index_1.config.meta.pageId;
+        const websiteUrl = input.websiteUrl ?? input.url;
+        const includesImage = input.formats.includes('SINGLE_IMAGE');
+        const includesVideo = input.formats.includes('VIDEO');
+        const campaign = {
+            id: campaignId,
+            adId,
+            name: input.campaignName,
+            publishStatus: 'PENDING',
+            createdAt: now,
+            updatedAt: now,
+            meta: {
+                campaignId: null,
+                adSetId: null,
+                adId: null,
+                creativeId: null,
+                accountId: index_1.config.meta.adAccountId,
+                status: null,
+            },
+            settings: {
+                objective: input.objective,
+                dailyBudget: input.dailyBudget,
+                bidStrategy: input.bidStrategy,
+                targeting: input.targeting,
+                schedule: { startTime: input.schedule.startTime, endTime: input.schedule.endTime ?? null },
+            },
+        };
+        await cache_service_1.cacheService.set(`campaign:meta:${campaignId}`, campaign, CAMPAIGN_TTL);
+        await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'publishStatus', 'PENDING');
+        if (websiteUrl)
+            await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'websiteUrl', websiteUrl);
+        if (pageId)
+            await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'pageId', pageId);
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'status', 'PENDING');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'analysisStatus', 'PENDING');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'imageStatus', includesImage ? 'PENDING' : 'SKIPPED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'videoStatus', includesVideo ? 'PENDING' : 'SKIPPED');
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'formats', input.formats.join(','));
+        await cache_service_1.cacheService.hset(`ad:${adId}`, 'campaignId', campaignId);
+        await analysis_queue_1.analysisQueue.add('analyze-website', {
+            adId,
+            campaignId,
+            url: input.url,
+            formats: input.formats,
+            imageOptions: { numImages: input.imageOptions.numImages ?? 1 },
+            publishData: {
+                internalCampaignId: campaignId,
+                adId,
+                metaAccountId: index_1.config.meta.adAccountId,
+                campaignParams: { name: input.campaignName, objective: input.objective, status: 'PAUSED' },
+                adSetParams: {
+                    name: `${input.campaignName} - Ad Set`,
+                    dailyBudget: input.dailyBudget,
+                    bidStrategy: input.bidStrategy,
+                    targeting: input.targeting,
+                    startTime: input.schedule.startTime,
+                    endTime: input.schedule.endTime ?? null,
+                },
+            },
+        });
+        logger_1.logger.info('Launch queued', { adId, campaignId, url: input.url });
+        return {
+            adId,
+            campaignId,
+            status: 'PENDING',
+            pollUrls: {
+                ad: `/api/v1/ads/${adId}/status`,
+                campaign: `/api/v1/campaigns/${campaignId}`,
+            },
+        };
+    }
+}
+exports.LaunchService = LaunchService;
+exports.launchService = new LaunchService();
+//# sourceMappingURL=launch.service.js.map------------ ./dist/modules/launch/launch.service.js ------------
+------------ ./dist/modules/launch/launch.controller.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.launchController = exports.LaunchController = void 0;
+const http_status_codes_1 = require("http-status-codes");
+const launch_service_1 = require("./launch.service");
+const cache_service_1 = require("../../services/cache/cache.service");
+const NotFoundError_1 = require("../../errors/NotFoundError");
+class LaunchController {
+    async launch(req, res) {
+        const result = await launch_service_1.launchService.launch(req.body);
+        res.status(http_status_codes_1.StatusCodes.ACCEPTED).json({ success: true, data: result });
+    }
+    async getStatus(req, res) {
+        const adId = req.params['id'] ?? '';
+        const ad = await cache_service_1.cacheService.hgetall(`ad:${adId}`);
+        if (!ad)
+            throw new NotFoundError_1.NotFoundError('Ad', adId);
+        const formats = (ad['formats'] ?? '').split(',').filter(Boolean);
+        const hasImage = formats.includes('SINGLE_IMAGE');
+        const hasVideo = formats.includes('VIDEO');
+        const campaignId = ad['campaignId'] ?? null;
+        const imageStatus = ad['imageStatus'] ?? 'PENDING';
+        const videoStatus = ad['videoStatus'] ?? 'PENDING';
+        const imageUrl = ad['selectedImageUrl'] ?? null;
+        const videoUrl = ad['selectedVideoUrl'] ?? null;
+        let campaignStatus = 'PENDING';
+        if (campaignId) {
+            const campaign = await cache_service_1.cacheService.hgetall(`campaign:${campaignId}`);
+            campaignStatus = campaign?.['publishStatus'] ?? 'PENDING';
+        }
+        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const response = {
+            adId,
+            analysis: { status: ad['analysisStatus'] ?? 'PENDING' },
+            image: hasImage
+                ? {
+                    status: imageStatus,
+                    url: imageStatus === 'COMPLETED' && imageUrl
+                        ? (imageUrl.startsWith('/') ? `${baseUrl}${imageUrl}` : imageUrl)
+                        : null,
+                }
+                : null,
+            video: hasVideo
+                ? {
+                    status: videoStatus,
+                    url: videoStatus === 'COMPLETED' && videoUrl ? videoUrl : null,
+                }
+                : null,
+            campaign: { status: campaignStatus },
+        };
+        res.json({ success: true, data: response });
+    }
+}
+exports.LaunchController = LaunchController;
+exports.launchController = new LaunchController();
+//# sourceMappingURL=launch.controller.js.map------------ ./dist/modules/launch/launch.controller.js ------------
+------------ ./dist/modules/campaigns/campaigns.routes.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const asyncHandler_1 = require("../../utils/asyncHandler");
+const validate_1 = require("../../middleware/validate");
+const campaigns_controller_1 = require("./campaigns.controller");
+const campaigns_schema_1 = require("./campaigns.schema");
+const router = (0, express_1.Router)();
+router.post('/', (0, validate_1.validate)(campaigns_schema_1.createCampaignSchema), (0, asyncHandler_1.asyncHandler)((req, res) => campaigns_controller_1.campaignsController.create(req, res)));
+router.get('/:id', (0, asyncHandler_1.asyncHandler)((req, res) => campaigns_controller_1.campaignsController.getById(req, res)));
+router.patch('/:id', (0, validate_1.validate)(campaigns_schema_1.updateCampaignSchema), (0, asyncHandler_1.asyncHandler)((req, res) => campaigns_controller_1.campaignsController.update(req, res)));
+exports.default = router;
+//# sourceMappingURL=campaigns.routes.js.map------------ ./dist/modules/campaigns/campaigns.routes.js ------------
+------------ ./dist/modules/campaigns/campaigns.schema.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.updateCampaignSchema = exports.createCampaignSchema = void 0;
+const zod_1 = require("zod");
+const targetingSchema = zod_1.z.object({
+    ageMin: zod_1.z.number().int().min(13).max(65).default(18),
+    ageMax: zod_1.z.number().int().min(13).max(65).default(65),
+    genders: zod_1.z.array(zod_1.z.union([zod_1.z.literal(1), zod_1.z.literal(2)])).default([1, 2]),
+    geoLocations: zod_1.z.object({
+        countries: zod_1.z.array(zod_1.z.string()).optional(),
+        cities: zod_1.z
+            .array(zod_1.z.object({
+            key: zod_1.z.string(),
+            name: zod_1.z.string(),
+            radius: zod_1.z.number().default(25),
+        }))
+            .optional(),
+    }),
+    interests: zod_1.z
+        .array(zod_1.z.object({ id: zod_1.z.string(), name: zod_1.z.string() }))
+        .optional(),
+});
+exports.createCampaignSchema = zod_1.z.object({
+    adId: zod_1.z.string().min(1, 'adId is required'),
+    name: zod_1.z.string().min(1).max(100),
+    objective: zod_1.z
+        .enum(['OUTCOME_TRAFFIC', 'OUTCOME_AWARENESS', 'OUTCOME_LEADS', 'OUTCOME_SALES'])
+        .default('OUTCOME_TRAFFIC'),
+    dailyBudget: zod_1.z.number().int().min(100, 'Minimum daily budget is 100 cents'),
+    bidStrategy: zod_1.z.string().optional().default('LOWEST_COST_WITHOUT_CAP'),
+    targeting: targetingSchema,
+    pageId: zod_1.z.string().optional(),
+    websiteUrl: zod_1.z.string().url().optional(),
+    schedule: zod_1.z.object({
+        startTime: zod_1.z.string(),
+        endTime: zod_1.z.string().nullable().optional().default(null),
+    }),
+});
+exports.updateCampaignSchema = zod_1.z.object({
+    status: zod_1.z.enum(['ACTIVE', 'PAUSED']).optional(),
+    dailyBudget: zod_1.z.number().int().min(100).optional(),
+});
+//# sourceMappingURL=campaigns.schema.js.map------------ ./dist/modules/campaigns/campaigns.schema.js ------------
+------------ ./dist/modules/campaigns/campaigns.controller.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.campaignsController = exports.CampaignsController = void 0;
+const http_status_codes_1 = require("http-status-codes");
+const campaigns_service_1 = require("./campaigns.service");
+class CampaignsController {
+    async create(req, res) {
+        const campaign = await campaigns_service_1.campaignsService.create(req.body);
+        res.status(http_status_codes_1.StatusCodes.ACCEPTED).json({ success: true, data: campaign });
+    }
+    async getById(req, res) {
+        const campaign = await campaigns_service_1.campaignsService.getById(req.params['id'] ?? '');
+        res.json({ success: true, data: campaign });
+    }
+    async update(req, res) {
+        const campaign = await campaigns_service_1.campaignsService.updateStatus(req.params['id'] ?? '', req.body);
+        res.json({ success: true, data: campaign });
+    }
+}
+exports.CampaignsController = CampaignsController;
+exports.campaignsController = new CampaignsController();
+//# sourceMappingURL=campaigns.controller.js.map------------ ./dist/modules/campaigns/campaigns.controller.js ------------
+------------ ./dist/modules/campaigns/campaigns.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.campaignsService = exports.CampaignsService = void 0;
+const uuid_1 = require("uuid");
+const publish_queue_1 = require("../../queues/publish.queue");
+const cache_service_1 = require("../../services/cache/cache.service");
+const meta_campaign_service_1 = require("../../services/meta/meta.campaign.service");
+const index_1 = require("../../config/index");
+const NotFoundError_1 = require("../../errors/NotFoundError");
+const logger_1 = require("../../config/logger");
+const CAMPAIGN_TTL = 90 * 24 * 60 * 60;
+class CampaignsService {
+    async create(input) {
+        const campaignId = (0, uuid_1.v4)();
+        const now = new Date().toISOString();
+        const campaign = {
+            id: campaignId,
+            adId: input.adId,
+            name: input.name,
+            publishStatus: 'PENDING',
+            createdAt: now,
+            updatedAt: now,
+            meta: {
+                campaignId: null,
+                adSetId: null,
+                adId: null,
+                creativeId: null,
+                accountId: index_1.config.meta.adAccountId,
+                status: null,
+            },
+            settings: {
+                objective: input.objective,
+                dailyBudget: input.dailyBudget,
+                bidStrategy: input.bidStrategy,
+                targeting: input.targeting,
+                schedule: {
+                    startTime: input.schedule.startTime,
+                    endTime: input.schedule.endTime ?? null,
+                },
+            },
+        };
+        await cache_service_1.cacheService.set(`campaign:meta:${campaignId}`, campaign, CAMPAIGN_TTL);
+        await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'publishStatus', 'PENDING');
+        if (input.websiteUrl) {
+            await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'websiteUrl', input.websiteUrl);
+        }
+        if (input.pageId) {
+            await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'pageId', input.pageId);
+        }
+        await publish_queue_1.publishQueue.add('publish-campaign', {
+            internalCampaignId: campaignId,
+            adId: input.adId,
+            metaAccountId: index_1.config.meta.adAccountId,
+            campaignParams: {
+                name: input.name,
+                objective: input.objective,
+                status: 'PAUSED',
+            },
+            adSetParams: {
+                name: `${input.name} - Ad Set`,
+                dailyBudget: input.dailyBudget,
+                bidStrategy: input.bidStrategy,
+                targeting: input.targeting,
+                startTime: input.schedule.startTime,
+                endTime: input.schedule.endTime ?? null,
+            },
+        });
+        logger_1.logger.info('Campaign publish job queued', { campaignId });
+        return campaign;
+    }
+    async getById(campaignId) {
+        const campaign = await cache_service_1.cacheService.get(`campaign:meta:${campaignId}`);
+        if (!campaign)
+            throw new NotFoundError_1.NotFoundError('Campaign', campaignId);
+        const liveData = await cache_service_1.cacheService.hgetall(`campaign:${campaignId}`);
+        if (liveData) {
+            campaign.publishStatus = liveData['publishStatus'] ?? campaign.publishStatus;
+            campaign.updatedAt = new Date().toISOString();
+            if (liveData['metaCampaignId'])
+                campaign.meta.campaignId = liveData['metaCampaignId'];
+            if (liveData['metaAdSetId'])
+                campaign.meta.adSetId = liveData['metaAdSetId'];
+            if (liveData['metaAdId'])
+                campaign.meta.adId = liveData['metaAdId'];
+            if (liveData['metaCreativeId'])
+                campaign.meta.creativeId = liveData['metaCreativeId'];
+            if (liveData['metaStatus'])
+                campaign.meta.status = liveData['metaStatus'];
+        }
+        return campaign;
+    }
+    async updateStatus(campaignId, input) {
+        const campaign = await this.getById(campaignId);
+        if (input.status && campaign.meta.campaignId) {
+            await meta_campaign_service_1.metaCampaignService.updateCampaignStatus(campaign.meta.campaignId, input.status);
+            await cache_service_1.cacheService.hset(`campaign:${campaignId}`, 'metaStatus', input.status);
+        }
+        return this.getById(campaignId);
+    }
+}
+exports.CampaignsService = CampaignsService;
+exports.campaignsService = new CampaignsService();
+//# sourceMappingURL=campaigns.service.js.map------------ ./dist/modules/campaigns/campaigns.service.js ------------
+------------ ./dist/app.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.createApp = createApp;
+const path_1 = __importDefault(require("path"));
+const express_1 = __importDefault(require("express"));
+const helmet_1 = __importDefault(require("helmet"));
+const cors_1 = __importDefault(require("cors"));
+const index_1 = require("./config/index");
+const requestId_1 = require("./middleware/requestId");
+const requestLogger_1 = require("./middleware/requestLogger");
+const rateLimiter_1 = require("./middleware/rateLimiter");
+const errorHandler_1 = require("./middleware/errorHandler");
+const analysis_routes_1 = __importDefault(require("./modules/analysis/analysis.routes"));
+const ads_routes_1 = __importDefault(require("./modules/ads/ads.routes"));
+const campaigns_routes_1 = __importDefault(require("./modules/campaigns/campaigns.routes"));
+const metrics_routes_1 = __importDefault(require("./modules/metrics/metrics.routes"));
+const launch_routes_1 = __importDefault(require("./modules/launch/launch.routes"));
+function createApp() {
+    const app = (0, express_1.default)();
+    app.use(requestId_1.requestId);
+    app.use(requestLogger_1.requestLogger);
+    app.use((0, helmet_1.default)({
+        contentSecurityPolicy: true,
+        hsts: { maxAge: 31536000, includeSubDomains: true },
+    }));
+    app.use((0, cors_1.default)({
+        origin: index_1.config.cors.allowedOrigins,
+        methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+        credentials: true,
+    }));
+    app.use(express_1.default.json({ limit: '50mb' }));
+    app.use('/generated', express_1.default.static(path_1.default.join(process.cwd(), 'public', 'generated')));
+    app.use(rateLimiter_1.globalRateLimiter);
+    app.get('/health', (_req, res) => {
+        res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } });
+    });
+    app.use('/api/v1/launch', launch_routes_1.default);
+    app.use('/api/v1/analysis', rateLimiter_1.analysisRateLimiter, analysis_routes_1.default);
+    app.use('/api/v1/ads', ads_routes_1.default);
+    app.use('/api/v1/campaigns', campaigns_routes_1.default);
+    app.use('/api/v1/metrics', metrics_routes_1.default);
+    app.use((_req, res) => {
+        res.status(404).json({
+            success: false,
+            error: { code: 'NOT_FOUND', message: 'Route not found' },
+        });
+    });
+    app.use(errorHandler_1.errorHandler);
+    return app;
+}
+//# sourceMappingURL=app.js.map------------ ./dist/app.js ------------
+------------ ./dist/services/gemini/gemini.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.geminiService = exports.GeminiService = void 0;
+const genai_1 = require("@google/genai");
+const index_1 = require("../../config/index");
+const logger_1 = require("../../config/logger");
+const ExternalServiceError_1 = require("../../errors/ExternalServiceError");
+const gemini_prompts_1 = require("./gemini.prompts");
+const uuid_1 = require("uuid");
+function serializeError(err) {
+    if (err instanceof Error) {
+        return {
+            message: err.message,
+            name: err.name,
+            stack: err.stack?.split('\n')[0],
+            ...Object.fromEntries(Object.entries(err).filter(([k]) => !['message', 'name', 'stack'].includes(k))),
+        };
+    }
+    try {
+        return { raw: JSON.stringify(err) };
+    }
+    catch {
+        return { raw: String(err) };
+    }
+}
+function extract429DelayMs(err) {
+    if (!(err instanceof Error))
+        return null;
+    try {
+        // Error message contains the JSON body from Google API
+        const body = JSON.parse(err.message);
+        const retryDelay = body?.error?.details?.find((d) => d.retryDelay)?.retryDelay;
+        if (retryDelay) {
+            const seconds = parseFloat(retryDelay.replace('s', ''));
+            return Math.ceil(seconds * 1000) + 500; // add 500ms buffer
+        }
+    }
+    catch { /* not parseable */ }
+    return null;
+}
+function is429(err) {
+    if (err instanceof Error) {
+        const e = err;
+        return e.status === 429 || err.message.includes('"code":429');
+    }
+    return false;
+}
+async function withRetry(fn, label, maxRetries = 3) {
+    let lastErr;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            return await fn();
+        }
+        catch (err) {
+            lastErr = err;
+            if (is429(err) && attempt < maxRetries) {
+                const delayMs = extract429DelayMs(err) ?? Math.min(15_000 * 2 ** attempt, 60_000);
+                logger_1.logger.warn(`Gemini 429 on ${label}, retrying in ${delayMs}ms`, { attempt: attempt + 1 });
+                await new Promise((r) => setTimeout(r, delayMs));
+                continue;
+            }
+            throw err;
+        }
+    }
+    throw lastErr;
+}
+class GeminiService {
+    client;
+    constructor() {
+        this.client = new genai_1.GoogleGenAI({ apiKey: index_1.config.gemini.apiKey });
+    }
+    async analyzeWebsite(url) {
+        logger_1.logger.info('Analyzing website with Gemini', { url, model: index_1.config.gemini.model });
+        try {
+            const response = await withRetry(() => this.client.models.generateContent({
+                model: index_1.config.gemini.model,
+                contents: (0, gemini_prompts_1.websiteAnalysisPrompt)(url),
+                config: {
+                    tools: [{ urlContext: {} }],
+                    temperature: 0.3,
+                },
+            }), 'analyzeWebsite');
+            const text = response.text;
+            if (!text)
+                throw new Error('Empty response from Gemini');
+            const cleaned = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+            const raw = JSON.parse(cleaned);
+            const adCopies = await this.generateAllAdCopies(raw);
+            return {
+                id: (0, uuid_1.v4)(),
+                url,
+                createdAt: new Date().toISOString(),
+                brand: raw.brand,
+                products: raw.products ?? [],
+                audience: raw.audience,
+                usps: raw.usps ?? [],
+                keywords: raw.keywords ?? [],
+                adCopies,
+            };
+        }
+        catch (err) {
+            logger_1.logger.error('Gemini website analysis failed', { url, err: serializeError(err) });
+            throw new ExternalServiceError_1.ExternalServiceError('Gemini', 'Website analysis failed', {
+                cause: err instanceof Error ? err : new Error(String(err)),
+            });
+        }
+    }
+    async generateAllAdCopies(analysis) {
+        const audienceSummary = [
+            analysis.audience.ageRange ?? '',
+            ...analysis.audience.interests.slice(0, 3),
+            ...analysis.audience.demographics.slice(0, 2),
+        ]
+            .filter(Boolean)
+            .join(', ');
+        const primaryProduct = analysis.products[0];
+        const productDescription = primaryProduct
+            ? `${primaryProduct.name}: ${primaryProduct.description}`
+            : analysis.brand.name;
+        // Single call for all 3 formats instead of 3 parallel calls
+        const response = await withRetry(() => this.client.models.generateContent({
+            model: index_1.config.gemini.model,
+            contents: (0, gemini_prompts_1.allAdCopiesPrompt)(analysis.brand.name, productDescription, analysis.usps, audienceSummary),
+            config: { temperature: 0.8 },
+        }), 'generateAllAdCopies');
+        const text = response.text;
+        if (!text)
+            throw new Error('Empty ad copy response from Gemini');
+        const cleaned = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+        const raw = JSON.parse(cleaned);
+        return ['SINGLE_IMAGE', 'VIDEO'].map((format) => {
+            const copy = raw[format] ?? {};
+            return {
+                format,
+                headlines: (copy.headlines ?? []).slice(0, 5),
+                descriptions: (copy.descriptions ?? []).slice(0, 3),
+                ctas: copy.ctas ?? ['LEARN_MORE'],
+                hashtags: (copy.hashtags ?? []).slice(0, 5),
+            };
+        });
+    }
+    async generateImagePrompt(brand, adCopy) {
+        try {
+            const response = await withRetry(() => this.client.models.generateContent({
+                model: index_1.config.gemini.model,
+                contents: (0, gemini_prompts_1.geminiImagePromptRequest)(brand, adCopy),
+                config: { temperature: 0.7 },
+            }), 'generateImagePrompt');
+            const text = response.text?.trim();
+            if (!text)
+                throw new Error('Empty response from Gemini');
+            logger_1.logger.info('Gemini image prompt generated', { brand: brand.name, prompt: text.slice(0, 120) });
+            return text;
+        }
+        catch (err) {
+            logger_1.logger.warn('Gemini image prompt failed, using fallback', { err: serializeError(err) });
+            const visualStyle = brand.tone === 'luxury' ? 'dark moody editorial' : brand.tone === 'playful' ? 'vibrant energetic' : 'clean professional';
+            return `${visualStyle} advertisement photograph for ${brand.name}. ${adCopy.headline}. ${adCopy.description}. Commercial product photography, dramatic lighting, high detail, 4K quality, suitable for social media.`;
+        }
+    }
+    async generateVideoPrompt(brand, adCopy, duration) {
+        try {
+            const response = await withRetry(() => this.client.models.generateContent({
+                model: index_1.config.gemini.model,
+                contents: (0, gemini_prompts_1.geminiVideoPromptRequest)(brand, adCopy, duration),
+                config: { temperature: 0.7 },
+            }), 'generateVideoPrompt');
+            const text = response.text?.trim();
+            if (!text)
+                throw new Error('Empty response from Gemini');
+            logger_1.logger.info('Gemini video prompt generated', { brand: brand.name, prompt: text.slice(0, 120) });
+            return text;
+        }
+        catch (err) {
+            logger_1.logger.warn('Gemini video prompt failed, using fallback', { err: serializeError(err) });
+            return `Short commercial advertisement for ${brand.name}. ${adCopy.headline}. Dynamic camera movement reveals the product, smooth dolly shot, cinematic color grade, professional lighting. Ends on clean brand moment. ${duration} seconds, social media format.`;
+        }
+    }
+}
+exports.GeminiService = GeminiService;
+exports.geminiService = new GeminiService();
+//# sourceMappingURL=gemini.service.js.map------------ ./dist/services/gemini/gemini.service.js ------------
+------------ ./dist/services/gemini/gemini.prompts.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.websiteAnalysisPrompt = websiteAnalysisPrompt;
+exports.adCopyPrompt = adCopyPrompt;
+exports.allAdCopiesPrompt = allAdCopiesPrompt;
+exports.imagePromptFromAdCopy = imagePromptFromAdCopy;
+exports.videoPromptFromAdCopy = videoPromptFromAdCopy;
+exports.geminiImagePromptRequest = geminiImagePromptRequest;
+exports.geminiVideoPromptRequest = geminiVideoPromptRequest;
+function websiteAnalysisPrompt(url) {
+    return `Analyze the website at ${url} and extract the following information as JSON.
+
+Return a JSON object with this exact structure:
+{
+  "brand": {
+    "name": "company name",
+    "tagline": "tagline or null",
+    "tone": one of: "professional", "playful", "luxury", "minimalist", "bold",
+    "primaryColor": "hex color or null"
+  },
+  "products": [
+    {
+      "name": "product/service name",
+      "description": "brief description",
+      "keyFeatures": ["feature1", "feature2"],
+      "priceRange": "price range or null"
+    }
+  ],
+  "audience": {
+    "ageRange": "e.g. 25-45 or null",
+    "interests": ["interest1", "interest2"],
+    "painPoints": ["pain1", "pain2"],
+    "demographics": ["demographic1"]
+  },
+  "usps": ["unique selling proposition 1", "usp2"],
+  "keywords": ["keyword1", "keyword2", "keyword3"]
+}
+
+Focus on what makes this business unique and what would resonate with their target audience in advertising.
+Return ONLY valid JSON, no markdown, no explanation.`;
+}
+function adCopyPrompt(brand, description, usps, audience, format) {
+    const formatGuidance = {
+        SINGLE_IMAGE: 'a single image ad with strong visual impact',
+        VIDEO: 'a short video ad (15-30 seconds)',
+    };
+    return `Generate compelling ad copy for ${brand} for ${formatGuidance[format]}.
+
+Business description: ${description}
+Key selling points: ${usps.join(', ')}
+Target audience: ${audience}
+
+Return a JSON object with this exact structure:
+{
+  "headlines": ["headline1", "headline2", "headline3", "headline4", "headline5"],
+  "descriptions": ["description1", "description2", "description3"],
+  "ctas": ["SHOP_NOW", "LEARN_MORE"],
+  "hashtags": ["#hashtag1", "#hashtag2", "#hashtag3"]
+}
+
+Rules:
+- Headlines: max 30 characters each, punchy and attention-grabbing
+- Descriptions: max 90 characters each, benefit-focused
+- CTAs: use only these values: SHOP_NOW, LEARN_MORE, SIGN_UP, GET_OFFER, CONTACT_US, BOOK_NOW, DOWNLOAD, WATCH_MORE
+- Hashtags: 3-5 relevant hashtags
+
+Return ONLY valid JSON, no markdown.`;
+}
+function allAdCopiesPrompt(brand, description, usps, audience) {
+    return `Generate compelling ad copy for ${brand} for three ad formats in a single response.
+
+Business description: ${description}
+Key selling points: ${usps.join(', ')}
+Target audience: ${audience}
+
+Return a JSON object with this exact structure:
+{
+  "SINGLE_IMAGE": {
+    "headlines": ["h1", "h2", "h3", "h4", "h5"],
+    "descriptions": ["d1", "d2", "d3"],
+    "ctas": ["SHOP_NOW"],
+    "hashtags": ["#tag1", "#tag2", "#tag3"]
+  },
+  "VIDEO": {
+    "headlines": ["h1", "h2", "h3", "h4", "h5"],
+    "descriptions": ["d1", "d2", "d3"],
+    "ctas": ["WATCH_MORE"],
+    "hashtags": ["#tag1", "#tag2", "#tag3"]
+  },
+}
+
+Rules:
+- Headlines: max 30 characters each, punchy and attention-grabbing
+- Descriptions: max 90 characters each, benefit-focused
+- CTAs: only these values: SHOP_NOW, LEARN_MORE, SIGN_UP, GET_OFFER, CONTACT_US, BOOK_NOW, DOWNLOAD, WATCH_MORE
+- Hashtags: 3-5 relevant hashtags per format
+- Tailor each format: SINGLE_IMAGE = punchy/visual, VIDEO = narrative/dynamic
+
+Return ONLY valid JSON, no markdown.`;
+}
+const TONE_VISUAL_MAP = {
+    professional: 'clean corporate aesthetic, sharp focus, neutral tones, confident composition',
+    playful: 'vibrant colors, dynamic angles, energetic composition, fun atmosphere',
+    luxury: 'dark moody lighting, gold accents, shallow depth of field, premium feel, editorial style',
+    minimalist: 'lots of whitespace, simple clean background, single hero element, muted palette',
+    bold: 'high contrast, saturated colors, dramatic lighting, strong geometric shapes',
+};
+function imagePromptFromAdCopy(brandName, headline, description, tone) {
+    return `Professional advertisement image for ${brandName}. ${headline}. ${description}. Style: ${tone}, modern, high-quality product photography, clean background, suitable for social media advertising. Shot on professional camera, well-lit, vibrant colors, commercial grade.`;
+}
+function videoPromptFromAdCopy(brandName, headline, description, tone) {
+    return `Short commercial advertisement video for ${brandName}. Opens with attention-grabbing scene, shows product/service benefits, ends with call to action. Headline: "${headline}". ${description}. Visual style: ${tone}, professional, cinematic quality, suitable for social media ads. Smooth camera movements, good lighting, modern aesthetic.`;
+}
+function geminiImagePromptRequest(brand, adCopy) {
+    const visualStyle = TONE_VISUAL_MAP[brand.tone] ?? TONE_VISUAL_MAP['professional'];
+    const colorHint = brand.primaryColor ? `The brand's primary color is ${brand.primaryColor} — use it as a dominant accent in the environment, lighting, or props.` : '';
+    const productHint = brand.primaryProduct ? `Product/service being advertised: ${brand.primaryProduct}.` : '';
+    const allUsps = brand.usps.join(', ');
+    const allKeywords = brand.keywords.join(', ');
+    return `You are a world-class creative director and prompt engineer for gpt-image-2, OpenAI's most advanced photorealistic image model.
+
+Your job is to write ONE image generation prompt for a paid social media advertisement. The image must stop someone mid-scroll and instantly communicate the brand's value.
+
+---
+BRAND INTELLIGENCE (extracted from their live website):
+- Brand name: ${brand.name}
+${brand.tagline ? `- Tagline: "${brand.tagline}"` : ''}
+- ${productHint}
+- Brand tone: ${brand.tone} — visually this means: ${visualStyle}
+- ${colorHint}
+- All unique selling points: ${allUsps}
+- Brand keywords: ${allKeywords}
+- Target audience: ${brand.audience}
+
+AD COPY CONTEXT:
+- Headline: "${adCopy.headline}"
+- Description: "${adCopy.description}"
+---
+
+Using ALL of the above, write a prompt that:
+1. Sets a specific scene that feels native to where this brand's audience lives (their workspace, lifestyle, environment)
+2. Depicts the emotional outcome of using the product — not the product itself abstractly
+3. Specifies exact photographic details: camera (e.g. Sony A7R, 85mm f/1.4), lighting setup (e.g. soft window light from left, golden hour backlight), shot angle, depth of field
+4. Uses the brand's color as a deliberate visual element — in clothing, environment, screen glow, props
+5. Conveys the brand tone through every detail: textures, surfaces, styling, atmosphere
+6. Feels like a real editorial/commercial photo shoot, not AI-generated
+7. NO text, logos, words, or UI overlays in the image
+
+Write 3-5 dense, specific sentences. Every word should add visual information.
+
+Return ONLY the prompt text, nothing else.`;
+}
+function geminiVideoPromptRequest(brand, adCopy, duration) {
+    const visualStyle = TONE_VISUAL_MAP[brand.tone] ?? TONE_VISUAL_MAP['professional'];
+    const colorHint = brand.primaryColor ? `Brand color ${brand.primaryColor} should appear in the environment, lighting gels, or props throughout.` : '';
+    const productHint = brand.primaryProduct ? `Product/service being advertised: ${brand.primaryProduct}.` : '';
+    const allUsps = brand.usps.join(', ');
+    const allKeywords = brand.keywords.join(', ');
+    const paceMap = {
+        5: 'fast-paced, every shot 0.5-1s, high energy',
+        10: 'medium pace, shots 1-2s each, builds momentum',
+        15: 'deliberate pacing, shots 2-3s, cinematic rhythm',
+    };
+    const pace = paceMap[duration] ?? 'medium pace, shots 1-2s each';
+    return `You are a world-class creative director and prompt engineer for Seedance, an AI video generation model.
+
+Your job is to write ONE video generation prompt for a ${duration}-second paid social media advertisement. The video must hook the viewer in the first frame and hold attention through the last.
+
+---
+BRAND INTELLIGENCE (extracted from their live website):
+- Brand name: ${brand.name}
+${brand.tagline ? `- Tagline: "${brand.tagline}"` : ''}
+- ${productHint}
+- Brand tone: ${brand.tone} — visually this means: ${visualStyle}
+- ${colorHint}
+- All unique selling points: ${allUsps}
+- Brand keywords: ${allKeywords}
+- Target audience: ${brand.audience}
+
+AD COPY CONTEXT:
+- Headline: "${adCopy.headline}"
+- Description: "${adCopy.description}"
+
+PACING: ${pace}
+---
+
+Using ALL of the above, write a prompt that describes:
+1. OPENING FRAME (hook): a tight, specific shot that instantly signals the brand world — what is seen, the texture, the light, the emotion
+2. MIDDLE SEQUENCE: 2-3 shots showing the transformation or benefit — what changes for the person using this product/service, shown visually without words
+3. CLOSING FRAME: a clean, confident ending shot that leaves an impression — a face, a gesture, an environment
+4. CAMERA LANGUAGE throughout: specify motion for each key shot (slow push-in, handheld follow, static wide, whip pan, rack focus)
+5. COLOR GRADE: specific look (e.g. warm teal-orange grade, desaturated cool tones, punchy high-contrast, filmic grain)
+6. SOUND IMPLICATION: describe the energy/mood that implies a soundtrack (even though video is silent in prompt)
+7. NO text overlays, supers, or captions — pure visual narrative
+
+Write 4-6 dense sentences covering the full visual sequence. Be specific about every transition and movement.
+
+Return ONLY the prompt text, nothing else.`;
+}
+//# sourceMappingURL=gemini.prompts.js.map------------ ./dist/services/gemini/gemini.prompts.js ------------
+------------ ./dist/services/cache/cache.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.cacheService = exports.CacheService = void 0;
+const redis_1 = require("../../config/redis");
+class CacheService {
+    async get(key) {
+        const redis = (0, redis_1.getRedis)();
+        const value = await redis.get(key);
+        if (!value)
+            return null;
+        return JSON.parse(value);
+    }
+    async set(key, value, ttlSeconds) {
+        const redis = (0, redis_1.getRedis)();
+        await redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+    }
+    async del(key) {
+        const redis = (0, redis_1.getRedis)();
+        await redis.del(key);
+    }
+    async getOrSet(key, factory, ttlSeconds) {
+        const cached = await this.get(key);
+        if (cached !== null)
+            return cached;
+        const fresh = await factory();
+        await this.set(key, fresh, ttlSeconds);
+        return fresh;
+    }
+    async hset(key, field, value) {
+        const redis = (0, redis_1.getRedis)();
+        await redis.hset(key, field, value);
+    }
+    async hget(key, field) {
+        const redis = (0, redis_1.getRedis)();
+        return redis.hget(key, field);
+    }
+    async hgetall(key) {
+        const redis = (0, redis_1.getRedis)();
+        const result = await redis.hgetall(key);
+        return Object.keys(result).length === 0 ? null : result;
+    }
+}
+exports.CacheService = CacheService;
+exports.cacheService = new CacheService();
+//# sourceMappingURL=cache.service.js.map------------ ./dist/services/cache/cache.service.js ------------
+------------ ./dist/services/fal/fal.image.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+//# sourceMappingURL=fal.image.service.js.map------------ ./dist/services/fal/fal.image.service.js ------------
+------------ ./dist/services/fal/fal.video.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.falVideoService = exports.FalVideoService = void 0;
+const client_1 = require("@fal-ai/client");
+const index_1 = require("../../config/index");
+const logger_1 = require("../../config/logger");
+const ExternalServiceError_1 = require("../../errors/ExternalServiceError");
+class FalVideoService {
+    constructor() {
+        client_1.fal.config({ credentials: index_1.config.fal.key });
+    }
+    async submitTextToVideoJob(prompt, options = {}) {
+        logger_1.logger.info('Submitting Seedance text-to-video job', { prompt: prompt.slice(0, 80) });
+        try {
+            const handle = await client_1.fal.queue.submit(index_1.config.fal.seedanceTextModel, {
+                input: {
+                    prompt,
+                    duration: options.duration ?? 5,
+                    aspect_ratio: options.aspectRatio ?? '16:9',
+                    resolution: options.resolution ?? '720p',
+                },
+            });
+            logger_1.logger.info('Seedance T2V job submitted', { requestId: handle.request_id });
+            return handle.request_id;
+        }
+        catch (err) {
+            logger_1.logger.error('Seedance T2V submission failed', { err });
+            throw new ExternalServiceError_1.ExternalServiceError('fal.ai Seedance', 'Text-to-video submission failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        }
+    }
+    async submitImageToVideoJob(imageUrl, prompt, options = {}) {
+        logger_1.logger.info('Submitting Seedance image-to-video job', { imageUrl, prompt: prompt.slice(0, 80) });
+        try {
+            const handle = await client_1.fal.queue.submit(index_1.config.fal.seedanceImageModel, {
+                input: {
+                    image_url: imageUrl,
+                    prompt,
+                    duration: options.duration ?? 5,
+                    aspect_ratio: options.aspectRatio ?? '16:9',
+                    resolution: options.resolution ?? '720p',
+                },
+            });
+            logger_1.logger.info('Seedance I2V job submitted', { requestId: handle.request_id });
+            return handle.request_id;
+        }
+        catch (err) {
+            logger_1.logger.error('Seedance I2V submission failed', { err });
+            throw new ExternalServiceError_1.ExternalServiceError('fal.ai Seedance', 'Image-to-video submission failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        }
+    }
+    async pollJobStatus(requestId, isImageToVideo) {
+        const model = isImageToVideo ? index_1.config.fal.seedanceImageModel : index_1.config.fal.seedanceTextModel;
+        try {
+            const status = await client_1.fal.queue.status(model, {
+                requestId,
+                logs: false,
+            });
+            const s = status.status?.toUpperCase();
+            if (s === 'COMPLETED')
+                return 'COMPLETED';
+            if (s === 'FAILED')
+                return 'FAILED';
+            if (s === 'IN_PROGRESS')
+                return 'IN_PROGRESS';
+            return 'IN_QUEUE';
+        }
+        catch (err) {
+            logger_1.logger.error('Seedance status poll failed', { requestId, err });
+            throw new ExternalServiceError_1.ExternalServiceError('fal.ai Seedance', 'Status poll failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        }
+    }
+    async getJobResult(requestId, isImageToVideo) {
+        const model = isImageToVideo ? index_1.config.fal.seedanceImageModel : index_1.config.fal.seedanceTextModel;
+        try {
+            const result = await client_1.fal.queue.result(model, { requestId });
+            const videoUrl = result.data?.video?.url ?? result.video?.url;
+            if (!videoUrl)
+                throw new Error('No video URL in result');
+            const thumbnailUrl = result.data?.images?.[0]?.url ?? result.images?.[0]?.url ?? null;
+            return {
+                requestId,
+                videoUrl,
+                thumbnailUrl,
+                durationSeconds: result.data?.duration ?? result.duration ?? 5,
+            };
+        }
+        catch (err) {
+            logger_1.logger.error('Seedance result fetch failed', { requestId, err });
+            throw new ExternalServiceError_1.ExternalServiceError('fal.ai Seedance', 'Result fetch failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        }
+    }
+}
+exports.FalVideoService = FalVideoService;
+exports.falVideoService = new FalVideoService();
+//# sourceMappingURL=fal.video.service.js.map------------ ./dist/services/fal/fal.video.service.js ------------
+------------ ./dist/services/meta/meta.client.js ------------
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getMetaApi = getMetaApi;
+exports.getAdAccountId = getAdAccountId;
+const bizSdk = __importStar(require("facebook-nodejs-business-sdk"));
+const index_1 = require("../../config/index");
+const { FacebookAdsApi } = bizSdk;
+let initialized = false;
+function getMetaApi() {
+    if (!initialized) {
+        FacebookAdsApi.init(index_1.config.meta.accessToken);
+        initialized = true;
+    }
+    return bizSdk;
+}
+function getAdAccountId() {
+    return index_1.config.meta.adAccountId;
+}
+//# sourceMappingURL=meta.client.js.map------------ ./dist/services/meta/meta.client.js ------------
+------------ ./dist/services/meta/meta.insights.service.js ------------
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.metaInsightsService = exports.MetaInsightsService = void 0;
+const meta_client_1 = require("./meta.client");
+const cache_service_1 = require("../cache/cache.service");
+const logger_1 = require("../../config/logger");
+const ExternalServiceError_1 = require("../../errors/ExternalServiceError");
+const INSIGHTS_CACHE_TTL = 900;
+class MetaInsightsService {
+    async getCampaignInsights(metaCampaignId, since, until) {
+        const cacheKey = `metrics:campaign:${metaCampaignId}:${since}:${until}`;
+        return cache_service_1.cacheService.getOrSet(cacheKey, async () => {
+            logger_1.logger.info('Fetching Meta campaign insights', { metaCampaignId, since, until });
+            try {
+                const sdk = (0, meta_client_1.getMetaApi)();
+                const { Campaign, AdsInsights } = sdk;
+                const campaign = new Campaign(metaCampaignId);
+                const insights = await campaign.getInsights([
+                    AdsInsights.Fields.date_start,
+                    AdsInsights.Fields.impressions,
+                    AdsInsights.Fields.clicks,
+                    AdsInsights.Fields.unique_clicks,
+                    AdsInsights.Fields.spend,
+                    AdsInsights.Fields.reach,
+                    AdsInsights.Fields.frequency,
+                    AdsInsights.Fields.ctr,
+                    AdsInsights.Fields.cpc,
+                    AdsInsights.Fields.cpm,
+                    AdsInsights.Fields.cpp,
+                    AdsInsights.Fields.actions,
+                    AdsInsights.Fields.action_values,
+                ], {
+                    time_range: { since, until },
+                    level: 'campaign',
+                });
+                return insights.map((row) => this.normalizeInsight(row, metaCampaignId));
+            }
+            catch (err) {
+                logger_1.logger.error('Meta insights fetch failed', { metaCampaignId, err });
+                throw new ExternalServiceError_1.ExternalServiceError('Meta Insights', 'Failed to fetch campaign insights', {
+                    cause: err instanceof Error ? err : undefined,
+                });
+            }
+        }, INSIGHTS_CACHE_TTL);
+    }
+    async getAdInsights(metaAdId, since, until) {
+        const cacheKey = `metrics:ad:${metaAdId}:${since}:${until}`;
+        return cache_service_1.cacheService.getOrSet(cacheKey, async () => {
+            const sdk = (0, meta_client_1.getMetaApi)();
+            const { Ad, AdsInsights } = sdk;
+            const ad = new Ad(metaAdId);
+            const insights = await ad.getInsights([
+                AdsInsights.Fields.date_start,
+                AdsInsights.Fields.campaign_id,
+                AdsInsights.Fields.adset_id,
+                AdsInsights.Fields.impressions,
+                AdsInsights.Fields.clicks,
+                AdsInsights.Fields.unique_clicks,
+                AdsInsights.Fields.spend,
+                AdsInsights.Fields.reach,
+                AdsInsights.Fields.ctr,
+                AdsInsights.Fields.cpc,
+                AdsInsights.Fields.cpm,
+                AdsInsights.Fields.actions,
+            ], { time_range: { since, until }, level: 'ad' });
+            return insights.map((row) => this.normalizeInsight(row, row.campaign_id ?? ''));
+        }, INSIGHTS_CACHE_TTL);
+    }
+    async getAccountSummary(since, until) {
+        const sdk = (0, meta_client_1.getMetaApi)();
+        const { AdAccount, AdsInsights } = sdk;
+        const { config } = await Promise.resolve().then(() => __importStar(require('../../config/index')));
+        const accountId = config.meta.adAccountId;
+        const account = new AdAccount(accountId);
+        const insights = await account.getInsights([
+            AdsInsights.Fields.campaign_id,
+            AdsInsights.Fields.impressions,
+            AdsInsights.Fields.clicks,
+            AdsInsights.Fields.spend,
+            AdsInsights.Fields.ctr,
+            AdsInsights.Fields.cpm,
+        ], { time_range: { since, until }, level: 'campaign' });
+        const totalSpend = insights.reduce((s, r) => s + parseFloat(r.spend ?? '0'), 0);
+        const totalImpressions = insights.reduce((s, r) => s + parseInt(r.impressions ?? '0', 10), 0);
+        const totalClicks = insights.reduce((s, r) => s + parseInt(r.clicks ?? '0', 10), 0);
+        const avgCTR = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
+        const avgCPM = insights.length > 0
+            ? insights.reduce((s, r) => s + parseFloat(r.cpm ?? '0'), 0) / insights.length
+            : 0;
+        const topCampaign = insights.sort((a, b) => parseInt(b.clicks ?? '0', 10) - parseInt(a.clicks ?? '0', 10))[0];
+        return {
+            dateRange: { since, until },
+            totalCampaigns: insights.length,
+            totalSpend,
+            totalImpressions,
+            totalClicks,
+            averageCTR: Math.round(avgCTR * 100) / 100,
+            averageCPM: Math.round(avgCPM * 100) / 100,
+            topPerformingCampaignId: topCampaign?.campaign_id ?? null,
+        };
+    }
+    normalizeInsight(row, campaignId) {
+        const roasAction = row.action_values?.find((a) => a.action_type === 'purchase');
+        const spend = parseFloat(row.spend ?? '0');
+        const roas = roasAction && spend > 0 ? parseFloat(roasAction.value) / spend : null;
+        return {
+            date: row.date_start ?? '',
+            campaignId,
+            adSetId: row.adset_id ?? null,
+            adId: row.ad_id ?? null,
+            impressions: parseInt(row.impressions ?? '0', 10),
+            clicks: parseInt(row.clicks ?? '0', 10),
+            uniqueClicks: parseInt(row.unique_clicks ?? '0', 10),
+            spend,
+            reach: parseInt(row.reach ?? '0', 10),
+            frequency: parseFloat(row.frequency ?? '0'),
+            ctr: parseFloat(row.ctr ?? '0'),
+            cpc: parseFloat(row.cpc ?? '0'),
+            cpm: parseFloat(row.cpm ?? '0'),
+            cpp: parseFloat(row.cpp ?? '0'),
+            roas,
+            actions: (row.actions ?? []).map((a) => ({
+                actionType: a.action_type,
+                value: a.value,
+            })),
+        };
+    }
+}
+exports.MetaInsightsService = MetaInsightsService;
+exports.metaInsightsService = new MetaInsightsService();
+//# sourceMappingURL=meta.insights.service.js.map------------ ./dist/services/meta/meta.insights.service.js ------------
+------------ ./dist/services/meta/meta.campaign.service.js ------------
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.metaCampaignService = exports.MetaCampaignService = void 0;
+const meta_client_1 = require("./meta.client");
+const logger_1 = require("../../config/logger");
+const ExternalServiceError_1 = require("../../errors/ExternalServiceError");
+const index_1 = require("../../config/index");
+const retry_1 = require("../../utils/retry");
+class MetaCampaignService {
+    async createCampaign(params) {
+        logger_1.logger.info('Creating Meta campaign', { name: params.name, objective: params.objective });
+        return (0, retry_1.withRetry)(async () => {
+            const sdk = (0, meta_client_1.getMetaApi)();
+            const accountId = (0, meta_client_1.getAdAccountId)();
+            const { AdAccount, Campaign } = sdk;
+            const account = new AdAccount(accountId);
+            const result = await account.createCampaign([Campaign.Fields.id], {
+                [Campaign.Fields.name]: params.name,
+                [Campaign.Fields.objective]: params.objective,
+                [Campaign.Fields.status]: params.status ?? 'PAUSED',
+                [Campaign.Fields.special_ad_categories]: [],
+                is_adset_budget_sharing_enabled: false,
+            });
+            logger_1.logger.info('Meta campaign created', { campaignId: result.id });
+            return result.id;
+        }, { attempts: 3, initialDelayMs: 2000 }).catch((err) => {
+            const detail = err?.['response']
+                ? JSON.stringify(err['response'])
+                : err?.message ?? String(err);
+            logger_1.logger.error('Meta campaign creation error detail', { detail });
+            throw new ExternalServiceError_1.ExternalServiceError('Meta Ads', 'Campaign creation failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        });
+    }
+    async createAdSet(campaignId, params) {
+        logger_1.logger.info('Creating Meta ad set', { campaignId, name: params.name });
+        return (0, retry_1.withRetry)(async () => {
+            const sdk = (0, meta_client_1.getMetaApi)();
+            const accountId = (0, meta_client_1.getAdAccountId)();
+            const { AdAccount, AdSet } = sdk;
+            const account = new AdAccount(accountId);
+            const targeting = {
+                age_min: params.targeting.ageMin,
+                age_max: params.targeting.ageMax,
+                geo_locations: params.targeting.geoLocations,
+            };
+            if (params.targeting.genders?.length)
+                targeting['genders'] = params.targeting.genders;
+            if (params.targeting.interests?.length)
+                targeting['flexible_spec'] = [{ interests: params.targeting.interests }];
+            const adSetParams = {
+                [AdSet.Fields.name]: params.name,
+                [AdSet.Fields.campaign_id]: campaignId,
+                [AdSet.Fields.daily_budget]: params.dailyBudget,
+                [AdSet.Fields.bid_strategy]: params.bidStrategy ?? 'LOWEST_COST_WITHOUT_CAP',
+                [AdSet.Fields.billing_event]: 'IMPRESSIONS',
+                [AdSet.Fields.optimization_goal]: 'REACH',
+                [AdSet.Fields.targeting]: targeting,
+                [AdSet.Fields.status]: 'PAUSED',
+                [AdSet.Fields.start_time]: params.startTime,
+            };
+            if (params.endTime)
+                adSetParams[AdSet.Fields.end_time] = params.endTime;
+            const result = await account.createAdSet([AdSet.Fields.id], adSetParams);
+            logger_1.logger.info('Meta ad set created', { adSetId: result.id });
+            return result.id;
+        }, { attempts: 3, initialDelayMs: 2000 }).catch((err) => {
+            throw new ExternalServiceError_1.ExternalServiceError('Meta Ads', 'Ad set creation failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        });
+    }
+    // Uploads an image to Meta AdImages API and returns the image hash.
+    // Accepts either a local path (/images/xxx.png) or a remote https:// URL.
+    async uploadImage(imageUrlOrPath) {
+        const accountId = (0, meta_client_1.getAdAccountId)();
+        const endpoint = `https://graph.facebook.com/${index_1.config.meta.apiVersion}/${accountId}/adimages`;
+        logger_1.logger.info('Uploading image to Meta AdImages', { source: imageUrlOrPath.slice(0, 60) });
+        let response;
+        if (imageUrlOrPath.startsWith('data:image/')) {
+            const commaIdx = imageUrlOrPath.indexOf(',');
+            const header = imageUrlOrPath.slice(0, commaIdx);
+            const b64 = imageUrlOrPath.slice(commaIdx + 1);
+            const mimeType = header.match(/data:([^;]+)/)?.[1] ?? 'image/png';
+            const ext = mimeType.split('/')[1] ?? 'png';
+            const buffer = Buffer.from(b64, 'base64');
+            const form = new FormData();
+            form.append('access_token', index_1.config.meta.accessToken);
+            form.append('filename', new Blob([buffer], { type: mimeType }), `image.${ext}`);
+            response = await fetch(endpoint, { method: 'POST', body: form });
+        }
+        else {
+            const form = new FormData();
+            form.append('access_token', index_1.config.meta.accessToken);
+            form.append('url', imageUrlOrPath);
+            response = await fetch(endpoint, { method: 'POST', body: form });
+        }
+        if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`Meta image upload failed (${response.status}): ${errText}`);
+        }
+        const data = await response.json();
+        const images = data.images ?? {};
+        const hash = Object.values(images)[0]?.hash;
+        if (!hash)
+            throw new Error('No image hash returned from Meta AdImages API');
+        logger_1.logger.info('Meta image uploaded', { hash });
+        return hash;
+    }
+    async createAdCreative(pageId, imageUrl, videoUrl, headline, description, websiteUrl, cta) {
+        logger_1.logger.info('Creating Meta ad creative', { hasImage: !!imageUrl, hasVideo: !!videoUrl });
+        return (0, retry_1.withRetry)(async () => {
+            const sdk = (0, meta_client_1.getMetaApi)();
+            const accountId = (0, meta_client_1.getAdAccountId)();
+            const { AdAccount, AdCreative } = sdk;
+            const account = new AdAccount(accountId);
+            let objectStorySpec;
+            if (videoUrl) {
+                const videoId = await this.uploadVideo(videoUrl);
+                // Video ads require a thumbnail — use the image if provided, otherwise upload video URL as image
+                const thumbnailSource = imageUrl ?? videoUrl;
+                const thumbnailHash = await this.uploadImage(thumbnailSource);
+                objectStorySpec = {
+                    page_id: pageId,
+                    video_data: {
+                        video_id: videoId,
+                        image_hash: thumbnailHash,
+                        title: headline,
+                        message: description,
+                        call_to_action: {
+                            type: cta,
+                            value: { link: websiteUrl },
+                        },
+                    },
+                };
+            }
+            else if (imageUrl) {
+                // Meta requires image_hash — upload the image first
+                const imageHash = await this.uploadImage(imageUrl);
+                objectStorySpec = {
+                    page_id: pageId,
+                    link_data: {
+                        image_hash: imageHash,
+                        link: websiteUrl,
+                        message: description,
+                        name: headline,
+                        call_to_action: {
+                            type: cta,
+                            value: { link: websiteUrl },
+                        },
+                    },
+                };
+            }
+            else {
+                throw new Error('Either imageUrl or videoUrl is required for creative');
+            }
+            const result = await account.createAdCreative([AdCreative.Fields.id], {
+                [AdCreative.Fields.name]: `Creative - ${headline.slice(0, 60)}`,
+                [AdCreative.Fields.object_story_spec]: objectStorySpec,
+            });
+            logger_1.logger.info('Meta ad creative created', { creativeId: result.id });
+            return result.id;
+        }, { attempts: 3, initialDelayMs: 2000 }).catch((err) => {
+            const detail = err?.['response']
+                ? JSON.stringify(err['response'])
+                : err?.message ?? String(err);
+            logger_1.logger.error('Meta creative creation error detail', { detail });
+            throw new ExternalServiceError_1.ExternalServiceError('Meta Ads', 'Ad creative creation failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        });
+    }
+    async uploadVideo(videoUrl) {
+        const sdk = (0, meta_client_1.getMetaApi)();
+        const accountId = (0, meta_client_1.getAdAccountId)();
+        const { AdAccount, AdVideo } = sdk;
+        const account = new AdAccount(accountId);
+        const result = await account.createAdVideo([AdVideo.Fields.id], {
+            file_url: videoUrl,
+        });
+        return result.id;
+    }
+    async createAd(adSetId, creativeId, params) {
+        logger_1.logger.info('Creating Meta ad', { adSetId, creativeId });
+        return (0, retry_1.withRetry)(async () => {
+            const sdk = (0, meta_client_1.getMetaApi)();
+            const accountId = (0, meta_client_1.getAdAccountId)();
+            const { AdAccount, Ad } = sdk;
+            const account = new AdAccount(accountId);
+            const result = await account.createAd([Ad.Fields.id], {
+                [Ad.Fields.name]: params.name,
+                [Ad.Fields.adset_id]: adSetId,
+                [Ad.Fields.creative]: { creative_id: creativeId },
+                [Ad.Fields.status]: params.status ?? 'ACTIVE',
+            });
+            logger_1.logger.info('Meta ad created', { adId: result.id });
+            return result.id;
+        }, { attempts: 3, initialDelayMs: 2000 }).catch((err) => {
+            throw new ExternalServiceError_1.ExternalServiceError('Meta Ads', 'Ad creation failed', {
+                cause: err instanceof Error ? err : undefined,
+            });
+        });
+    }
+    async updateCampaignStatus(metaCampaignId, status) {
+        const sdk = (0, meta_client_1.getMetaApi)();
+        const { Campaign } = sdk;
+        const campaign = new Campaign(metaCampaignId);
+        await campaign.update([Campaign.Fields.status], {
+            [Campaign.Fields.status]: status,
+        });
+        logger_1.logger.info('Meta campaign status updated', { metaCampaignId, status });
+    }
+}
+exports.MetaCampaignService = MetaCampaignService;
+exports.metaCampaignService = new MetaCampaignService();
+//# sourceMappingURL=meta.campaign.service.js.map------------ ./dist/services/meta/meta.campaign.service.js ------------
+------------ ./dist/services/openai/openai.image.service.js ------------
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.openaiImageService = exports.OpenAIImageService = void 0;
+const openai_1 = __importDefault(require("openai"));
+const index_1 = require("../../config/index");
+const logger_1 = require("../../config/logger");
+const ExternalServiceError_1 = require("../../errors/ExternalServiceError");
+class OpenAIImageService {
+    client;
+    constructor() {
+        this.client = new openai_1.default({ apiKey: index_1.config.openai.apiKey });
+    }
+    async generateImage(prompt, options = {}) {
+        logger_1.logger.info('Generating image with gpt-image-2', { prompt: prompt.slice(0, 80) });
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const raw = await this.client.images.generate({
+                model: index_1.config.openai.imageModel,
+                prompt,
+                n: options.numImages ?? 1,
+                size: options.size ?? '1024x1024',
+                quality: index_1.config.openai.imageQuality,
+            });
+            const data = raw?.data ?? [];
+            const imageUrls = data
+                .map((img) => {
+                if (img.url)
+                    return img.url;
+                if (img.b64_json)
+                    return `data:image/png;base64,${img.b64_json}`;
+                return null;
+            })
+                .filter((url) => !!url);
+            if (imageUrls.length === 0)
+                throw new Error('No image in OpenAI response');
+            logger_1.logger.info('gpt-image-2 generation completed', { count: imageUrls.length });
+            return { imageUrls, seed: 0 };
+        }
+        catch (err) {
+            logger_1.logger.error('gpt-image-2 generation failed', { err: err instanceof Error ? err.message : String(err) });
+            throw new ExternalServiceError_1.ExternalServiceError('OpenAI gpt-image-2', 'Image generation failed', {
+                cause: err instanceof Error ? err : new Error(String(err)),
+            });
+        }
+    }
+}
+exports.OpenAIImageService = OpenAIImageService;
+exports.openaiImageService = new OpenAIImageService();
+//# sourceMappingURL=openai.image.service.js.map------------ ./dist/services/openai/openai.image.service.js ------------

@@ -22,16 +22,12 @@ export const config = {
     password: process.env['REDIS_PASSWORD'] || undefined,
   },
   
-  parallel: {
-    apiKey: optionalEnv('PARALLEL_API_KEY', ''),
+  firecrawl: {
+    apiKey: optionalEnv('FIRECRAWL_API_KEY', ''),
   },
 
-  serper: {
-    apiKey: optionalEnv('SERPER_API_KEY', ''),
-  },
-
-  apify: {
-    token: optionalEnv('APIFY_TOKEN', ''),
+  exa: {
+    apiKey: optionalEnv('EXA_API_KEY', ''),
   },
 
   mockGeneration: optionalEnv('MOCK_GENERATION', 'false') === 'true',
@@ -41,6 +37,7 @@ export const config = {
     imageModel: optionalEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
     imageQuality: optionalEnv('OPENAI_IMAGE_QUALITY', 'high'),
     analysisModel: optionalEnv('OPENAI_ANALYSIS_MODEL', 'gpt-4o-mini'),
+    agentModel: optionalEnv('OPENAI_AGENT_MODEL', 'gpt-4o'),
   },
 
   fal: {

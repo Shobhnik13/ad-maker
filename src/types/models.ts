@@ -69,6 +69,31 @@ export interface AnalysisExtended {
   productVisualAppearance: string | null;
   productGuarantee: string | null;
   ctaLanguage: string[];
+  competitiveIntel?: {
+    userComplaints: string[];
+    unmetNeeds: string[];
+    featureGaps: string[];
+    userExpectations: string[];
+    competitorInsightsSummary: string | null;
+  };
+}
+
+export interface AdScript {
+  hook: string;
+  problem: string;
+  reveal: string;
+  proof: string;
+  cta: string;
+  fullScript: string;
+  hookVariants?: string[];
+  deliveryNotes?: string;
+}
+
+export interface AgentPrompts {
+  competitors: string[];   // real competitor names found during research
+  imagePrompt: string;     // complete DALL-E / fal.ai prompt
+  videoPrompt: string;     // complete Seedance video prompt
+  adScript: AdScript;      // word-for-word creator script
 }
 
 export interface WebsiteAnalysis {
@@ -97,6 +122,7 @@ export interface WebsiteAnalysis {
   keywords: string[];
   adCopies: AdCopy[];
   visualIntelligence?: VisualIntelligence;
+  agentPrompts?: AgentPrompts;
   _extended?: AnalysisExtended;
 }
 

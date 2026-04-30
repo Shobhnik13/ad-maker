@@ -125,13 +125,14 @@ class LaunchRepository {
     );
   }
 
-  async saveGeneratedPrompts(adId: string, imagePrompt: string, videoPrompt: string): Promise<void> {
+  async saveGeneratedPrompts(adId: string, imagePrompt: string, videoPrompt: string, adScript?: string): Promise<void> {
     await Launch.updateOne(
       { adId },
       {
         $set: {
           generatedImagePrompt: imagePrompt,
           generatedVideoPrompt: videoPrompt,
+          ...(adScript !== undefined && { generatedAdScript: adScript }),
           generationStatus: 'AWAITING_PROMPT',
         },
       }
