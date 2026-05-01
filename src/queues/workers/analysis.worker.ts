@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { analysisService } from '../../modules/analysis/analysis.service';
 import { imageQueue } from '../image.queue';
-import { videoQueue } from '../video.queue';
+// import { videoQueue } from '../video.queue';
 import { launchRepository } from '../../repositories/launch.repository';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
@@ -75,8 +75,14 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
   const ap = analysis.agentPrompts;
   const competitors = ap?.competitors ?? [];
   const imagePrompt = ap?.imagePrompt ?? '';
+  const editPrompt = ap?.editPrompt ?? null;
+  const editPrompts = ap?.editPrompts ?? [];
   const videoPrompt = ap?.videoPrompt ?? '';
   const adScript = ap?.adScript;
+  const sourceWebsiteImageUrl = ap?.sourceImageUrl ?? undefined;
+  const allScreenshots = ap?.allScreenshots ?? [];
+  // Use variant prompts when available, fall back to single editPrompt, then imagePrompt
+  const finalImagePrompt = sourceWebsiteImageUrl && editPrompt ? editPrompt : imagePrompt;
 
   logger.info('[ANALYSIS] Agent result', {
     adId,
@@ -85,6 +91,8 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     imagePromptChars: imagePrompt.length,
     videoPromptChars: videoPrompt.length,
     scriptHook: adScript?.hook?.slice(0, 80),
+    sourceWebsiteImageUrl: sourceWebsiteImageUrl ? sourceWebsiteImageUrl.slice(0, 80) : 'none — will generate from scratch',
+    variantPromptsCount: editPrompts.length,
   });
 
   // ── Step 2: Build brand context from analysis ─────────────────────────────
@@ -137,13 +145,13 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
   });
 
   // ── Step 5: Route based on competitor presence ────────────────────────────
-  if (competitors.length === 0) {
-    logger.info('[ANALYSIS] No competitors — awaiting user review', { adId });
-    return;
-  }
+  // if (competitors.length === 0) {
+  //   logger.info('[ANALYSIS] No competitors — awaiting user review', { adId });
+  //   return;
+  // }
 
-  // Competitors found — queue generation jobs immediately
-  logger.info('[ANALYSIS] Competitors found — queuing generation jobs', { adId, competitors });
+  // Queue generation jobs immediately (user review step bypassed)
+  logger.info('[ANALYSIS] Queuing generation jobs', { adId, competitors });
 
   if (includesImage && imageAdCopy && imagePrompt) {
     const chainVideo = includesVideo && !!videoAdCopy && !!videoPromptWithScript;
@@ -155,7 +163,10 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
         analysisId: analysis.id,
         adCopy: imageAdCopy,
         brandContext,
-        finalPrompt: imagePrompt,
+        finalPrompt: finalImagePrompt,
+        finalPrompts: editPrompts.length > 0 ? editPrompts : undefined,
+        sourceWebsiteImageUrl,
+        sourceWebsiteImageUrls: allScreenshots.length > 0 ? allScreenshots : undefined,
         imageOptions: {
           width: 1024,
           height: 1536,
@@ -178,23 +189,23 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     logger.info('[ANALYSIS] Image job queued', { adId, chainVideo });
   }
 
-  if (includesVideo && videoAdCopy && videoPromptWithScript && !includesImage) {
-    await videoQueue.add(
-      'generate-video',
-      {
-        adId,
-        analysisId: analysis.id,
-        adCopy: videoAdCopy,
-        brandContext,
-        finalPrompt: videoPromptWithScript,
-        videoOptions: { duration: 15, aspectRatio: '9:16' },
-      },
-      { jobId: uuidv4() }
-    );
+  // if (includesVideo && videoAdCopy && videoPromptWithScript && !includesImage) {
+  //   await videoQueue.add(
+  //     'generate-video',
+  //     {
+  //       adId,
+  //       analysisId: analysis.id,
+  //       adCopy: videoAdCopy,
+  //       brandContext,
+  //       finalPrompt: videoPromptWithScript,
+  //       videoOptions: { duration: 15, aspectRatio: '9:16' },
+  //     },
+  //     { jobId: uuidv4() }
+  //   );
 
-    await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
-    logger.info('[ANALYSIS] Video-only job queued', { adId });
-  }
+  //   await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
+  //   logger.info('[ANALYSIS] Video-only job queued', { adId });
+  // }
 
   if (!includesImage && !includesVideo) {
     await tryQueuePublish(adId);

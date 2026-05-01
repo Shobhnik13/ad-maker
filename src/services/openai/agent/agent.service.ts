@@ -6,7 +6,7 @@ import { firecrawlService } from '../../firecrawl/firecrawl.service';
 import { exaService } from '../../exa/exa.service';
 import { TOOLS, MAX_TOOL_CALLS } from './tools';
 import { RESEARCH_SYSTEM } from './prompts';
-import { generateImagePrompt, generateVideoAndScript } from './generators';
+import { generateImagePrompt, generateVideoAndScript, generateEditPrompt, generateEditPrompts } from './generators';
 import type { CompetitiveIntel } from '../../exa/exa.service';
 import type { WebsiteAnalysis, AdCopy, AdFormat, VisualIntelligence, AdScript } from '../../../types/models';
 
@@ -54,7 +54,10 @@ export class OpenAIAgentService {
     // Step 1: Research agent → structured brand context
     const { raw, intel } = await this.runResearchAgent(url);
 
-    // Step 2: Build context string for prompt generators
+    // Step 2: Detect product type + build context string for prompt generators
+    const productType: 'physical_dtc' | 'digital_tech' =
+      (raw['productType'] as string) === 'digital_tech' ? 'digital_tech' : 'physical_dtc';
+
     const contextStr = JSON.stringify({
       brand: raw['brand'],
       products: raw['products'],
@@ -68,27 +71,45 @@ export class OpenAIAgentService {
       rawResearchNotes: raw['rawResearchNotes'],
       ugcPotential: raw['ugcPotential'],
       ctaLanguage: raw['ctaLanguage'],
+      productType,
     });
 
-    logger.info('[AGENT] Research done — spinning 3 parallel prompt generators', {
+    logger.info('[AGENT] Research done — extracting website images + spinning prompt generators', {
       contextChars: contextStr.length,
+      productType,
       competitors: cleanArr(raw['competitors']),
     });
 
-    // Step 3: 2 parallel GPT calls (video+script merged into one)
-    const [imagePrompt, videoAndScript] = await Promise.all([
-      generateImagePrompt(this.client, config.openai.agentModel, contextStr),
+    // Step 3: Screenshots + video prompt in parallel (screenshot = universal source, works on ANY site)
+    const [screenshots, videoAndScript] = await Promise.all([
+      firecrawlService.getScreenshots(url),
       generateVideoAndScript(this.client, config.openai.agentModel, contextStr),
     ]);
 
+    logger.info('[AGENT] Screenshots captured', { count: screenshots.length, urls: screenshots.map((s) => s.slice(0, 80)) });
+
+    // Step 4: Generate 3 variant prompts + fallback single prompt — in parallel
+    const [editPrompts, editPrompt, imagePrompt] = await Promise.all([
+      generateEditPrompts(this.client, config.openai.agentModel, contextStr, screenshots, productType),
+      generateEditPrompt(this.client, config.openai.agentModel, contextStr, screenshots, productType),
+      generateImagePrompt(this.client, config.openai.agentModel, contextStr, screenshots, productType),
+    ]);
+
+    // Source image = first screenshot (real rendered page — works for ANY website/platform)
+    const sourceImageUrl = screenshots[0] ?? null;
+
     logger.info('[AGENT] All prompts generated', {
+      productType,
+      variantPromptsCount: editPrompts.length,
+      editPromptWords: editPrompt.split(' ').length,
       imagePromptWords: imagePrompt.split(' ').length,
+      sourceImageUrl: sourceImageUrl ? sourceImageUrl.slice(0, 80) : 'none — will generate',
       seedancePromptChars: videoAndScript.seedancePrompt.length,
       scriptHook: videoAndScript.scriptBlock.hook?.slice(0, 80),
       hookVariants: videoAndScript.hookVariants.length,
     });
 
-    return this.mapToWebsiteAnalysis(url, raw, intel, imagePrompt, videoAndScript.seedancePrompt, videoAndScript.scriptBlock);
+    return this.mapToWebsiteAnalysis(url, raw, intel, imagePrompt, editPrompt, editPrompts, sourceImageUrl, screenshots, videoAndScript.seedancePrompt, videoAndScript.scriptBlock);
   }
 
   // ─── Research agent loop ────────────────────────────────────────────────────
@@ -202,6 +223,10 @@ export class OpenAIAgentService {
     raw: Record<string, unknown>,
     intel: CompetitiveIntel,
     imagePrompt: string,
+    editPrompt: string,
+    editPrompts: string[],
+    sourceImageUrl: string | null,
+    allScreenshots: string[],
     videoPrompt: string,
     adScript: AdScript,
   ): WebsiteAnalysis {
@@ -283,8 +308,12 @@ export class OpenAIAgentService {
       agentPrompts: {
         competitors: allCompetitors,
         imagePrompt,
+        editPrompt: editPrompt || null,
+        editPrompts: editPrompts.length > 0 ? editPrompts : undefined,
         videoPrompt,
         adScript,
+        sourceImageUrl: sourceImageUrl ?? null,
+        allScreenshots: allScreenshots.length > 0 ? allScreenshots : undefined,
       },
       _extended: {
         brandVoice: clean(brand.brandVoice),

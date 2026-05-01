@@ -42,6 +42,9 @@ export interface ImageGenerationJobData {
   adCopy: AdCopy;
   brandContext: BrandContext;
   finalPrompt?: string;
+  finalPrompts?: string[];
+  sourceWebsiteImageUrl?: string;
+  sourceWebsiteImageUrls?: string[];
   imageOptions: {
     width: number;
     height: number;

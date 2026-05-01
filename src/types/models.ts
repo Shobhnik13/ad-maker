@@ -90,10 +90,14 @@ export interface AdScript {
 }
 
 export interface AgentPrompts {
-  competitors: string[];   // real competitor names found during research
-  imagePrompt: string;     // complete DALL-E / fal.ai prompt
-  videoPrompt: string;     // complete Seedance video prompt
-  adScript: AdScript;      // word-for-word creator script
+  competitors: string[];
+  imagePrompt: string;
+  editPrompt?: string | null;
+  editPrompts?: string[];
+  videoPrompt: string;
+  adScript: AdScript;
+  sourceImageUrl?: string | null;
+  allScreenshots?: string[];
 }
 
 export interface WebsiteAnalysis {

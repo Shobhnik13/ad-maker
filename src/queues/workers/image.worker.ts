@@ -1,10 +1,10 @@
 import { Worker } from 'bullmq';
-import { v4 as uuidv4 } from 'uuid';
+// import { v4 as uuidv4 } from 'uuid';
 import { redisConnection, QUEUE_NAMES } from '../queue.config';
 import { openaiImageService } from '../../services/openai/openai.image.service';
 import { launchRepository } from '../../repositories/launch.repository';
 import { saveImage } from '../../services/storage/storage.service';
-import { videoQueue } from '../video.queue';
+// import { videoQueue } from '../video.queue';
 import { tryQueuePublish } from '../orchestrator';
 import { logger } from '../../config/logger';
 import { config } from '../../config/index';
@@ -40,23 +40,62 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
 
   const headline = adCopy.headlines[0] ?? adCopy.format;
   const description = adCopy.descriptions[0] ?? '';
-  const prompt = job.data.finalPrompt
+  const fallbackPrompt = job.data.finalPrompt
     || `Professional advertising campaign photograph. ${headline}. ${description}. Studio strobe lighting, dramatic background, aspirational talent, magazine-quality.`;
 
-  logger.info('Image prompt going to gpt-image-2', { adId, promptChars: prompt.length, promptPreview: prompt.slice(0, 150) });
+  // Per-slot variant prompts — each image gets its own focused creative brief
+  const variantPrompts = job.data.finalPrompts ?? [];
 
-  const result = await openaiImageService.generateImage(prompt, {
-    numImages: job.data.imageOptions.numImages ?? 1,
+  const screenshots = job.data.sourceWebsiteImageUrls ?? (job.data.sourceWebsiteImageUrl ? [job.data.sourceWebsiteImageUrl] : []);
+  const numImages = job.data.imageOptions.numImages ?? 3;
+
+  logger.info('Image generation starting', {
+    adId,
+    mode: screenshots.length > 0 ? `EDIT x${Math.min(screenshots.length, numImages)} (one per screenshot)` : 'GENERATE (from scratch)',
+    screenshots: screenshots.length,
+    variantPrompts: variantPrompts.length,
+    numImages,
+    promptPreview: (variantPrompts[0] ?? fallbackPrompt).slice(0, 150),
   });
 
   const savedUrls: string[] = [];
-  for (let i = 0; i < result.imageUrls.length; i++) {
-    const imgUrl = result.imageUrls[i] ?? '';
-    const base64 = imgUrl.startsWith('data:image/') ? imgUrl.split(',')[1] ?? '' : '';
-    const buffer = base64 ? Buffer.from(base64, 'base64') : Buffer.from(imgUrl);
-    const filename = `${adId}-${i}.png`;
-    const savedUrl = await saveImage(buffer, filename);
-    savedUrls.push(savedUrl);
+
+  if (screenshots.length > 0) {
+    // Pad screenshots cyclically to fill numImages slots — each slot still gets its own variant prompt
+    // so even when only 1 screenshot is available, 3 distinct edits are produced
+    const targets: string[] = Array.from({ length: numImages }, (_, i) => screenshots[i % screenshots.length]!);
+    const editResults = await Promise.allSettled(
+      targets.map((screenshotUrl, i) => {
+        const prompt = variantPrompts[i] ?? fallbackPrompt;
+        logger.info('Editing screenshot', { adId, index: i, slot: i, screenshotUrl: screenshotUrl.slice(0, 80), promptPreview: prompt.slice(0, 80) });
+        return openaiImageService.editImage(screenshotUrl, prompt, { numImages: 1 });
+      })
+    );
+    for (let i = 0; i < editResults.length; i++) {
+      const r = editResults[i];
+      if (r.status === 'fulfilled') {
+        const imgUrl = r.value.imageUrls[0] ?? '';
+        const base64 = imgUrl.startsWith('data:image/') ? imgUrl.split(',')[1] ?? '' : '';
+        const buffer = base64 ? Buffer.from(base64, 'base64') : Buffer.from(imgUrl);
+        const savedUrl = await saveImage(buffer, `${adId}-${i}.png`);
+        savedUrls.push(savedUrl);
+        logger.info('Screenshot edit saved', { adId, index: i, savedUrl });
+      } else {
+        logger.warn('Screenshot edit failed', { adId, index: i, err: String(r.reason) });
+      }
+    }
+    if (savedUrls.length === 0) {
+      logger.warn('All screenshot edits failed', { adId });
+    }
+  } else {
+    const result = await openaiImageService.generateImage(fallbackPrompt, { numImages });
+    for (let i = 0; i < result.imageUrls.length; i++) {
+      const imgUrl = result.imageUrls[i] ?? '';
+      const base64 = imgUrl.startsWith('data:image/') ? imgUrl.split(',')[1] ?? '' : '';
+      const buffer = base64 ? Buffer.from(base64, 'base64') : Buffer.from(imgUrl);
+      const savedUrl = await saveImage(buffer, `${adId}-${i}.png`);
+      savedUrls.push(savedUrl);
+    }
   }
 
   await launchRepository.updateStep(adId, 'image', {
@@ -66,20 +105,20 @@ async function processImageJob(job: Job<ImageGenerationJobData>): Promise<void> 
   });
   logger.info('Image generation completed', { adId, count: savedUrls.length });
 
-  if (job.data.chainVideo && job.data.videoJobData && savedUrls.length > 0) {
-    const { adCopy: videoAdCopy, finalPrompt: videoPrompt, videoOptions } = job.data.videoJobData;
-    await videoQueue.add('generate-video', {
-      adId,
-      analysisId: job.data.analysisId,
-      adCopy: videoAdCopy,
-      brandContext: job.data.brandContext,
-      finalPrompt: videoPrompt,
-      sourceImageUrl: savedUrls[0],
-      videoOptions,
-    }, { jobId: uuidv4() });
-    await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
-    logger.info('Chaining video job with I2V', { adId, sourceImageUrl: savedUrls[0] });
-  }
+  // if (job.data.chainVideo && job.data.videoJobData && savedUrls.length > 0) {
+  //   const { adCopy: videoAdCopy, finalPrompt: videoPrompt, videoOptions } = job.data.videoJobData;
+  //   await videoQueue.add('generate-video', {
+  //     adId,
+  //     analysisId: job.data.analysisId,
+  //     adCopy: videoAdCopy,
+  //     brandContext: job.data.brandContext,
+  //     finalPrompt: videoPrompt,
+  //     sourceImageUrl: savedUrls[0],
+  //     videoOptions,
+  //   }, { jobId: uuidv4() });
+  //   await launchRepository.updateStep(adId, 'video', { status: 'PENDING' });
+  //   logger.info('Chaining video job with I2V', { adId, sourceImageUrl: savedUrls[0] });
+  // }
 
   await tryQueuePublish(adId);
 }
