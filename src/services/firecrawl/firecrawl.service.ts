@@ -121,7 +121,7 @@ export class FirecrawlService {
       '/comparison', '/vs', '/services', '/service', '/work', '/portfolio',
       '/blog', '/resources', '/learn', '/faq', '/help',
       // Hash routes (SPAs — React, Vue, Angular, etc.)
-      '/#features', '/#feature', '/#pricing', '/#plans',
+      '/#features', '/#feature', '/#dialer', '#sequences', '/#pricing', '/#plans',
       '/#how-it-works', '/#how', '/#howitworks', '/#tour', '/#demo',
       '/#about', '/#about-us', '/#our-story', '/#mission',
       '/#testimonials', '/#testimonial', '/#reviews', '/#review',
