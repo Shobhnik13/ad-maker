@@ -11,6 +11,38 @@ import type { AnalysisJobData, BrandContext } from '../../types/jobs';
 import type { WebsiteAnalysis } from '../../types/models';
 import type { Job } from 'bullmq';
 
+function computeNumImages(
+  analysis: WebsiteAnalysis,
+  productType: 'physical_dtc' | 'digital_tech',
+  requestedMax: number,
+): number {
+  const usps = analysis.usps ?? [];
+  const features = analysis.products[0]?.keyFeatures ?? [];
+  const totalDistinctContent = usps.length + features.length;
+
+  let canSupport: number;
+
+  if (productType === 'digital_tech') {
+    // Slot 1 needs a 2nd distinct feature, slot 2 needs a 3rd
+    if (totalDistinctContent >= 3) canSupport = 3;
+    else if (totalDistinctContent >= 2) canSupport = 2;
+    else canSupport = 1;
+  } else {
+    // Slot 1 needs 3 checkmark benefits from usps/features
+    const hasEnoughForSlot1 = totalDistinctContent >= 3;
+    // Slot 2 needs a real rating number + a real testimonial quote — not just GPT-synthesized
+    const spHighlight = analysis._extended?.socialProofHighlight ?? '';
+    const hasRealRating = /\d+\.?\d*\s*\/\s*\d|\d\.\d/.test(spHighlight); // e.g. "4.7/5" or "4.7"
+    const hasRealTestimonial = !!(analysis._extended?.competitiveIntel?.userComplaints?.length);
+
+    if (hasEnoughForSlot1 && hasRealRating && hasRealTestimonial) canSupport = 3;
+    else if (hasEnoughForSlot1) canSupport = 2;
+    else canSupport = 1;
+  }
+
+  return Math.min(requestedMax, canSupport);
+}
+
 function buildBrandContext(analysis: WebsiteAnalysis): BrandContext {
   const primaryProduct = analysis.products[0];
   const vi = analysis.visualIntelligence;
@@ -106,6 +138,23 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
     ugcPotential: brandContext.ugcPotential,
   });
 
+  // ── Step 2b: Dynamic image count — only generate what the context can fill ─
+  // TECH_FLYER_SYSTEM hardcodes that every digital_tech imagePrompt starts with this phrase
+  const detectedProductType: 'physical_dtc' | 'digital_tech' =
+    (analysis.agentPrompts?.imagePrompt ?? '').startsWith('Use the exact brand logo')
+      ? 'digital_tech'
+      : 'physical_dtc';
+
+  const dynamicNumImages = computeNumImages(analysis, detectedProductType, imageOptions.numImages);
+  logger.info('[ANALYSIS] Dynamic image count computed', {
+    adId,
+    requested: imageOptions.numImages,
+    canSupport: dynamicNumImages,
+    productType: detectedProductType,
+    totalContent: (analysis.usps?.length ?? 0) + (analysis.products[0]?.keyFeatures?.length ?? 0),
+    hasSocialProof: !!(analysis._extended?.socialProofHighlight),
+  });
+
   // ── Step 3: Pick ad copies ────────────────────────────────────────────────
   const imageAdCopy = analysis.adCopies.find((c) => c.format === 'SINGLE_IMAGE') ?? analysis.adCopies[0];
   const videoAdCopy = analysis.adCopies.find((c) => c.format === 'VIDEO') ?? analysis.adCopies[0];
@@ -170,7 +219,7 @@ async function processAnalysisJob(job: Job<AnalysisJobData>): Promise<void> {
         imageOptions: {
           width: 1024,
           height: 1536,
-          numImages: imageOptions.numImages,
+          numImages: dynamicNumImages,
           guidanceScale: 3.5,
         },
         chainVideo,

@@ -12,6 +12,7 @@ import adsRouter from './modules/ads/ads.routes';
 import campaignsRouter from './modules/campaigns/campaigns.routes';
 import metricsRouter from './modules/metrics/metrics.routes';
 import launchRouter, { launchesRouter } from './modules/launch/launch.routes';
+import brandAdsRouter from './routes/brand-ads.routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -52,6 +53,7 @@ export function createApp(): express.Application {
   app.use('/api/v1/ads', adsRouter);
   app.use('/api/v1/campaigns', campaignsRouter);
   app.use('/api/v1/metrics', metricsRouter);
+  app.use('/api/brand-ads', brandAdsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({
