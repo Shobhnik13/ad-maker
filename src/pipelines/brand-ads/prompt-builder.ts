@@ -11,6 +11,7 @@
 import OpenAI from 'openai';
 import { config } from '../../config/index';
 import { withRetry } from '../../utils/retry';
+import { logger } from '../../config/logger';
 import { HEADLINE_SYSTEM, IMAGE_TYPE_RULES, buildImagePrompt } from './prompts';
 import type { BrandAnalysis, AdAngle, ImageType } from './analyze';
 
@@ -70,7 +71,7 @@ The headline MUST be built around the buying signal above — that specific mome
       attempts: 3,
       initialDelayMs: 3000,
       onRetry: (attempt, err) =>
-        console.warn(`[HEADLINE] Retry ${attempt} for "${angle.industry}": ${String(err).slice(0, 80)}`),
+        logger.warn('[HEADLINE] Retry', { attempt, industry: angle.industry, err: String(err).slice(0, 80) }),
     },
   );
 
@@ -87,9 +88,7 @@ export async function buildAdConcepts(
   const openai = new OpenAI({ apiKey: config.openai.apiKey });
   const hasScreenshot = brand.screenshotUrls.length > 0;
 
-  console.log(
-    `[PROMPTS] Writing ${brand.adAngles.length} use-case headlines (screenshot=${hasScreenshot})...`,
-  );
+  logger.info('[PROMPTS] Writing headlines', { count: brand.adAngles.length, screenshot: hasScreenshot });
 
   // Sequential loop — avoids N simultaneous GPT-4o calls that trigger rate limits
   const results: AdConcept[] = [];
@@ -105,9 +104,15 @@ export async function buildAdConcepts(
 
     const imagePrompt = buildImagePrompt(brand, angle, copy, adStyle, hasScreenshot);
 
-    console.log(`  [${i + 1}/${brand.adAngles.length}] [${angle.imageType}] ${angle.badgeText}`);
-    console.log(`       "${copy.line1}" / "${copy.line2}" — italic: "${copy.italicWord}"`);
-    console.log(`       adText: "${copy.adText}"`);
+    logger.info('[PROMPTS] Headline written', {
+      index: i + 1,
+      total: brand.adAngles.length,
+      imageType: angle.imageType,
+      badge: angle.badgeText,
+      line1: copy.line1,
+      line2: copy.line2,
+      italicWord: copy.italicWord,
+    });
 
     results.push({
       slug,

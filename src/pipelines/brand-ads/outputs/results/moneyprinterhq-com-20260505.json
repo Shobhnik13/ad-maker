@@ -1,108 +1,58 @@
 {
   "runId": "moneyprinterhq-com-20260505",
   "url": "https://moneyprinterhq.com",
-  "generatedAt": "2026-05-05T06:31:49.099Z",
-  "total": 20,
+  "generatedAt": "2026-05-05T18:42:18.767Z",
+  "total": 10,
   "ads": [
     {
-      "slug": "03-legal-tech-startups-feature_highlight",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/03-legal-tech-startups-feature_highlight.png",
-      "adText": "Just raised seed funding? Automate your outreach to scale efficiently. Start your 7-day free trial today."
+      "slug": "03-enterprise-software-vendors-feature_highlight",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/03-enterprise-software-vendors-feature_highlight.png",
+      "adText": "Struggling to engage during updates? Connect seamlessly with prospects when launching your next big feature. Discover now."
     },
     {
-      "slug": "01-saas-founder-led-sales-teams-pain_point",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/01-saas-founder-led-sales-teams-pain_point.png",
-      "adText": "Struggling to find early adopters for your new feature? Discover how to engage those who'll give you the feedback you need. Let's chat!"
+      "slug": "02-b2b-marketing-agencies-outcome",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/02-b2b-marketing-agencies-outcome.png",
+      "adText": "Struggling with new client outreach? Automate lead gen and focus on creative. Ready to elevate your strategy?"
     },
     {
-      "slug": "02-commercial-real-estate-broke-outcome",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/02-commercial-real-estate-broke-outcome.png",
-      "adText": "Don't miss out on hot market shifts. Automate your outreach and connect with property leads instantly. Check it out now."
+      "slug": "01-saas-startups-scaling-sales--pain_point",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/01-saas-startups-scaling-sales--pain_point.png",
+      "adText": "Spending hours finding new sales hires? Automate your lead gen and scale effortlessly. Discover how we help →"
     },
     {
-      "slug": "06-healthcare-saas-platforms-pain_point",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/06-healthcare-saas-platforms-pain_point.png",
-      "adText": "Struggling with new healthcare rules? Let us connect you with compliant partners effortlessly. Stay ahead of changes."
+      "slug": "06-e-commerce-platforms-outcome",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/06-e-commerce-platforms-outcome.png",
+      "adText": "Tired of spending more on ads with little return? Target e-stores increasing their budget for better conversion. See how →"
     },
     {
-      "slug": "05-enterprise-it-consultants-social_proof",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/05-enterprise-it-consultants-social_proof.png",
-      "adText": "Struggling to reach key people in expanding IT firms? Join 14 teams who are already in touch. Start now."
+      "slug": "04-fintech-companies-expanding--competitor_swap",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/04-fintech-companies-expanding--competitor_swap.png",
+      "adText": "Stop missing leads when launching financial products. Automate your outreach and fill your pipeline effortlessly."
     },
     {
-      "slug": "04-commercial-insurance-brokers-competitor_swap",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/04-commercial-insurance-brokers-competitor_swap.png",
-      "adText": "Competitors stealing your clients? Target those affected by new offerings. Automate outreach today!"
+      "slug": "05-cybersecurity-firms-pain_point",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/05-cybersecurity-firms-pain_point.png",
+      "adText": "Struggling to follow up post-trade show? Automate it and boost conversions. Ready for more leads?"
     },
     {
-      "slug": "08-hr-tech-companies-feature_highlight",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/08-hr-tech-companies-feature_highlight.png",
-      "adText": "Wish HR bigwigs knew your brand? Spot who's heading to the next big event. Start connecting now!"
+      "slug": "07-healthcare-technology-provid-social_proof",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/07-healthcare-technology-provid-social_proof.png",
+      "adText": "Struggling to reach healthcare decision-makers? Expedite your connections today. Print Leads →"
     },
     {
-      "slug": "07-ecommerce-platform-developer-outcome",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/07-ecommerce-platform-developer-outcome.png",
-      "adText": "Overwhelmed by vendor outreach for your platform launch? Relax. Watch leads flow in seamlessly with no setup needed. Check it out."
+      "slug": "08-digital-marketing-tools-feature_highlight",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/08-digital-marketing-tools-feature_highlight.png",
+      "adText": "Struggling to highlight your analytics features? Let AI-driven outreach capture attention. Discover how."
     },
     {
-      "slug": "09-fintech-startups-competitor_swap",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/09-fintech-startups-competitor_swap.png",
-      "adText": "Stop losing attention to competitors with big media hits. Automate outreach and stay ahead. Ready to shine?"
+      "slug": "09-remote-work-solutions-competitor_swap",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/09-remote-work-solutions-competitor_swap.png",
+      "adText": "Stop wasting time on manual searches. Automate your remote lead gen today. Try for free for 7 days!"
     },
     {
-      "slug": "11-marketing-agencies-pain_point",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/11-marketing-agencies-pain_point.png",
-      "adText": "Struggling to scale outreach for a major new client? Let us ease that bottleneck. Start with 300 free sequences."
-    },
-    {
-      "slug": "10-manufacturing-equipment-supp-social_proof",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/10-manufacturing-equipment-supp-social_proof.png",
-      "adText": "Capture leads from industry events effortlessly. Our AI sequences and parallel dialer boost your outreach instantly. See it in action."
-    },
-    {
-      "slug": "12-cybersecurity-firms-outcome",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/12-cybersecurity-firms-outcome.png",
-      "adText": "Reach out when threats spike. Automate engagement with at-risk companies immediately. Try it out today!"
-    },
-    {
-      "slug": "15-logistics-and-supply-chain-s-social_proof",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/15-logistics-and-supply-chain-s-social_proof.png",
-      "adText": "Struggling with supply chain hiccups? Find companies seeking enhanced logistics support. Discover how others resolved it."
-    },
-    {
-      "slug": "14-hospitality-management-softw-competitor_swap",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/14-hospitality-management-softw-competitor_swap.png",
-      "adText": "Struggling to capture hotel leads during budget hikes? Let us streamline your outreach. Learn more today."
-    },
-    {
-      "slug": "13-educational-technology-provi-feature_highlight",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/13-educational-technology-provi-feature_highlight.png",
-      "adText": "Spot school districts ready to invest in tech. Shorten your sales cycle with precise targeting. Learn more now."
-    },
-    {
-      "slug": "17-retail-tech-companies-outcome",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/17-retail-tech-companies-outcome.png",
-      "adText": "Retailers are amplifying tech—are they noticing you? Automate your outreach effortlessly. Explore how it works!"
-    },
-    {
-      "slug": "18-automotive-software-develope-feature_highlight",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/18-automotive-software-develope-feature_highlight.png",
-      "adText": "Struggling to connect with OEMs? Discover who’s unveiling new automotive tech. Start the conversation today."
-    },
-    {
-      "slug": "16-biotech-firms-pain_point",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/16-biotech-firms-pain_point.png",
-      "adText": "Tired of missing out on strategic biotech connections at events? Automate outreach and engage key players effortlessly. Let's connect."
-    },
-    {
-      "slug": "19-b2b-saas-marketing-teams-competitor_swap",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/19-b2b-saas-marketing-teams-competitor_swap.png",
-      "adText": "Your competitor just launched big. Beat them with smarter outreach. Explore how."
-    },
-    {
-      "slug": "20-construction-project-managem-social_proof",
-      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/20-construction-project-managem-social_proof.png",
-      "adText": "Struggling to keep up with new project bids? Automate your outreach and streamline project acquisition. Try for free."
+      "slug": "10-online-education-platforms-pain_point",
+      "url": "https://pub-9020129088b549d386eb91d0f7a40d5e.r2.dev/brand-ads/10-online-education-platforms-pain_point.png",
+      "adText": "Struggling with low enrollment rates? Targeted outreach can change that. Let's elevate your numbers."
     }
   ]
 }

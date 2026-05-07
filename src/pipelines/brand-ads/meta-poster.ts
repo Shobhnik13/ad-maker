@@ -17,6 +17,7 @@
  */
 
 import { config } from '../../config/index';
+import { logger } from '../../config/logger';
 import type { AdConcept } from './prompt-builder';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -167,14 +168,19 @@ export async function postAdsToMeta(
   const { accessToken, adAccountId, pageId } = config.meta;
 
   if (!accessToken || !adAccountId || !pageId) {
-    console.warn('[META] Missing META_ACCESS_TOKEN / META_AD_ACCOUNT_ID / META_PAGE_ID — skipping');
+    logger.warn('[META] Missing META_ACCESS_TOKEN / META_AD_ACCOUNT_ID / META_PAGE_ID — skipping');
     return [];
   }
 
   const budget = (opts.dailyBudgetCents ?? 1000) / 100;
-  console.log(`\n[META] Posting ${concepts.length} ads → ${concepts.length} campaigns × $${budget}/day each`);
-  console.log(`[META] Status: ${opts.adStatus ?? 'PAUSED'} | Destination: ${opts.destinationUrl}`);
-  console.log(`[META] Account: ${adAccountId} | Page: ${pageId}\n`);
+  logger.info('[META] Posting ads', {
+    count: concepts.length,
+    budgetPerDay: `$${budget}`,
+    adStatus: opts.adStatus ?? 'PAUSED',
+    destination: opts.destinationUrl,
+    adAccountId,
+    pageId,
+  });
 
   const results: MetaPostResult[] = [];
 
@@ -183,21 +189,24 @@ export async function postAdsToMeta(
     const url = imageUrls.get(concept.slug);
 
     if (!url) {
-      console.log(`  [${i + 1}/${concepts.length}] ${concept.slug} — skipped (no image URL)`);
+      logger.warn('[META] Skipped — no image URL', { index: i + 1, total: concepts.length, slug: concept.slug });
       results.push({ slug: concept.slug, success: false, error: 'No image URL — generation failed' });
       continue;
     }
 
-    process.stdout.write(`  [${i + 1}/${concepts.length}] Posting ${concept.slug}... `);
     const result = await postOne(concept, url, opts);
 
     if (result.success) {
-      console.log(`✓ adId=${result.adId} campaignId=${result.campaignId}`);
-      console.log(`    slug    : ${concept.slug}`);
-      console.log(`    url     : ${url}`);
-      console.log(`    adText  : ${concept.adText || concept.headline}`);
+      logger.info('[META] Ad posted', {
+        index: i + 1,
+        total: concepts.length,
+        slug: concept.slug,
+        adId: result.adId,
+        campaignId: result.campaignId,
+        url,
+      });
     } else {
-      console.log(`✗ ${result.error}`);
+      logger.error('[META] Ad failed', { index: i + 1, total: concepts.length, slug: concept.slug, error: result.error });
     }
     results.push(result);
 

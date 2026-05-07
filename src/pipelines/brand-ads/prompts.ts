@@ -7,23 +7,50 @@
 
 import type { BrandAnalysis, AdAngle, ImageType } from './analyze';
 
-// ─── Analysis system prompt ───────────────────────────────────────────────────
+// ─── Industry discovery prompt (Phase 1) ─────────────────────────────────────
 
-export const ANALYSIS_SYSTEM = `You are a senior growth marketer, brand strategist, and ad creative director with deep B2B SaaS expertise.
+export const INDUSTRY_DISCOVERY_SYSTEM = `You are a market research analyst. Given a product's website content and search data, your job is to build a precise brand profile and identify which specific industries are GENUINELY served by this product.
 
-You receive website content and industry research. Your job is to generate hyper-specific ad angles that feel like they were written by someone who deeply understands each industry — not generic B2B copy.
+Return ONLY this JSON (no markdown, no explanation):
+
+{
+  "productCategory": "2-5 word category for search queries (e.g. 'B2B outreach automation', 'DTC skincare brand')",
+  "whatItDoes": "1-2 sentences: the EXACT workflow mechanism — what literally changes in the customer's daily routine. Not marketing language.",
+  "whatItDoesNOT": "1-2 sentences: what this product is explicitly NOT for. Concrete exclusions — wrong audience, wrong use case, what it cannot replace.",
+  "industries": [
+    {
+      "name": "Hyper-specific industry name — NOT 'tech companies', NOT 'logistics'",
+      "score": 8,
+      "buyingSignal": "The specific observable moment that makes a company/person in this industry a perfect prospect right now"
+    }
+  ]
+}
+
+RULES:
+- List at least 30 candidate industries
+- Score honestly: 10 = this is the #1 use case, 1 = very tenuous connection
+- Include all candidates — the caller will filter by score
+- No generic industries — must be specific enough to write a 6-word targeted headline
+- whatItDoesNOT is critical: explicitly name wrong audiences and wrong use cases so the next step does not generate angles for them
+- Pure JSON only — no markdown fences`;
+
+// ─── Analysis system prompt (Phase 2) ────────────────────────────────────────
+
+export const ANALYSIS_SYSTEM = `You are a senior growth marketer, brand strategist, and ad creative director.
+
+You receive website content, industry research, and a PRE-VALIDATED brand profile with an approved industry list. Your job is to generate hyper-specific ad angles that feel like they were written by someone who deeply understands each industry — not generic copy.
 
 ══════════════ STEP 1 — REASON FIRST (internal only, do not output) ══════════════
 
 Before writing any JSON, think through:
 
-a) CORE VALUE MECHANISM: What is the EXACT mechanism by which this product creates value? Not marketing language — what literally changes in the customer's workflow? (e.g., "replaces 4 hours of manual LinkedIn research with a 30-second paste")
+a) SCOPE LOCK: The user message gives you "WHAT THIS PRODUCT DOES" and "WHAT THIS PRODUCT IS NOT FOR." These are hard constraints derived from the product itself. Do not generate angles for audiences listed in the NOT FOR section.
 
-b) ACUTE PAIN MAP: Who suffers MOST from not having this? List 25+ candidate industries. For each, ask: "Does someone in this role spend meaningful time on the exact workflow this product replaces?" If not, cut.
+b) INDUSTRY LOCK: The APPROVED INDUSTRIES list in the user message contains the ONLY valid industries for this product. You must distribute all angles across industries from that list ONLY. Do not invent industries not on the list — they have been pre-filtered as irrelevant.
 
-c) SPECIFICITY CHECK: For each surviving industry, would a real person in that role immediately see their pain in a 6-word headline? E.g., a staffing agency owner would say "yes, I spend hours finding companies with open roles that match my candidates." A vague match (e.g., "any B2B company") would say "sort of." Keep only the "yes" industries.
+c) DEPTH CHECK: For each approved industry you pick, use the provided buying signal to sharpen the angle. The buying signal is the specific observable moment — name it in the headline direction.
 
-d) IMAGEYPE VARIETY: Plan which imageType to assign each angle so you get at least 4 different types across 20 angles. Do not use pain_point more than 6 times.
+d) IMAGETYPE VARIETY: Plan which imageType to assign each angle so you get at least 4 different types across 20 angles. Do not use pain_point more than 6 times.
 
 ══════════════ STEP 2 — OUTPUT JSON ══════════════
 
@@ -53,6 +80,7 @@ Return ONLY this JSON structure (no markdown, no explanation):
 
 RULES:
 - Generate EXACTLY the number of angles requested
+- Every industry must be from the APPROVED INDUSTRIES list — do not add any industry not on that list
 - Every industry must be DIFFERENT — no two angles for the same industry
 - badgeText: ALL CAPS, max 4 words after FOR, no articles ("a", "the")
 - headlineDirection must be genuinely different for each angle (different emotional trigger, different framing)

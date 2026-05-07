@@ -74,8 +74,8 @@ async function main() {
     }
   }
 
-  // ── 3. Pages ────────────────────────────────────────────────────────────────
-  section('Facebook Pages');
+  // ── 3. Pages (personal profile) ────────────────────────────────────────────
+  section('Facebook Pages (personal profile)');
   const pages = await get('me/accounts', { fields: 'id,name,category,fan_count,tasks' });
   const pageList = (pages['data'] as Record<string, unknown>[]) ?? [];
   if (pageList.length === 0) {
@@ -88,6 +88,45 @@ async function main() {
       row('  Configured ID', config.meta.pageId || '(not set in .env)');
       row('  Match', page['id'] === config.meta.pageId ? '✓ yes' : '✗ no');
     }
+  }
+
+  // ── 3b. Pages via Business Manager ─────────────────────────────────────────
+  // Pages created inside Business Manager don't appear under me/accounts.
+  // They're accessible via the ad account's owned/client pages instead.
+  section('Facebook Pages (via Business Manager ad account)');
+  if (AD_ACCOUNT) {
+    const bmPages = await get(`${AD_ACCOUNT}/promote_pages`, { fields: 'id,name,category,fan_count' });
+    const bmPageList = (bmPages['data'] as Record<string, unknown>[]) ?? [];
+    if (bmPageList.length === 0) {
+      console.log('  No Business Manager pages found for this ad account.');
+      console.log('  NOTE: Page may be owned by a different BM — check business.facebook.com');
+    } else {
+      for (const page of bmPageList) {
+        console.log(`\n  ▸ ${page['name']} (${page['id']})`);
+        row('  Category', page['category']);
+        row('  Fans', page['fan_count']);
+        row('  Configured ID', config.meta.pageId || '(not set in .env)');
+        row('  Match', page['id'] === config.meta.pageId ? '✓ yes' : '✗ no');
+      }
+    }
+
+    // Also try direct page lookup for the configured page ID
+    if (config.meta.pageId) {
+      console.log(`\n  Direct lookup for configured page ${config.meta.pageId}:`);
+      const directPage = await get(config.meta.pageId, { fields: 'id,name,category,fan_count,tasks' });
+      if (directPage['id']) {
+        row('  Found', `${directPage['name']} (${directPage['id']})`);
+        row('  Category', directPage['category']);
+        row('  Fans', directPage['fan_count']);
+        const tasks = (directPage['tasks'] as string[]) ?? [];
+        row('  Your tasks', tasks.join(', ') || 'none — you may not have access');
+      } else {
+        console.log('  ✗ Page not accessible with this token — token may lack page permissions');
+        console.log('    → Go to business.facebook.com → Pages → check your role on this page');
+      }
+    }
+  } else {
+    console.log('  [SKIP] META_AD_ACCOUNT_ID not set');
   }
 
   // ── 4. Campaigns (in configured ad account) ─────────────────────────────────

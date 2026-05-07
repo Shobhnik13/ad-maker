@@ -27,6 +27,7 @@ import { buildAdConcepts } from './prompt-builder';
 import { generateAds } from './generator';
 import { postAdsToMeta } from './meta-poster';
 import { runRepository } from './run-repository';
+import { logger } from '../../config/logger';
 import type { BrandAnalysis } from './analyze';
 import type { AdConcept } from './prompt-builder';
 import type { GenerationResult } from './generator';
@@ -90,24 +91,20 @@ async function main() {
   fs.mkdirSync(analysisDir, { recursive: true });
   fs.mkdirSync(resultsDir, { recursive: true });
 
-  console.log('\n══════════════════════════════════════════');
-  console.log('  Brand Ads Pipeline');
-  console.log('══════════════════════════════════════════');
-  console.log(`  URL    : ${url}`);
-  console.log(`  Ads    : ${mockGeneration ? `${mockLinks.length} (MOCK)` : numAds}`);
-  console.log(`  Output : ${outputsRoot}`);
-  if (mockGeneration) console.log('  MODE   : MOCK — skipping all AI calls');
-  console.log('══════════════════════════════════════════\n');
+  logger.info('[RUN] Brand Ads Pipeline starting', {
+    url,
+    ads: mockGeneration ? `${mockLinks.length} (MOCK)` : numAds,
+    output: outputsRoot,
+    mode: mockGeneration ? 'MOCK' : 'AI',
+  });
 
   await mongoose.connect(config.mongoUri);
-  console.log('[RUN] MongoDB connected\n');
+  logger.info('[RUN] MongoDB connected');
 
   const runId = makeRunId(url, mockGeneration);
   const doc = await runRepository.findOrCreate(runId, url, mockGeneration ? mockLinks.length : numAds, adStyle);
 
-  console.log(`[RUN] runId    : ${runId}`);
-  console.log(`[RUN] status   : ${doc.runStatus}`);
-  console.log(`[RUN] images   : ${doc.imageResults.length} already in DB\n`);
+  logger.info('[RUN] Checkpoint loaded', { runId, status: doc.runStatus, imagesInDB: doc.imageResults.length });
 
   // ── Mock mode: skip all AI steps, use hardcoded links ────────────────────
   if (mockGeneration) {
@@ -124,8 +121,7 @@ async function main() {
       await runRepository.completeStep(runId, 'generate', {});
     }
 
-    console.log(`[MOCK] Saved ${mockLinks.length} mock images to MongoDB`);
-    mockLinks.forEach((link, i) => console.log(`  [${i + 1}] ${link}`));
+    logger.info('[MOCK] Saved mock images to MongoDB', { count: mockLinks.length, links: mockLinks });
 
     // Auto-approve all mock images and post straight to Meta — no human review needed
     const allSlugs = results.map((r) => r.slug);
@@ -133,7 +129,7 @@ async function main() {
     await runRepository.setStatus(runId, 'POSTING');
     await runRepository.startStep(runId, 'post');
 
-    console.log('\n[MOCK] Auto-approving all images → posting to Meta...');
+    logger.info('[MOCK] Auto-approving all images → posting to Meta...');
 
     const imageUrls = new Map(results.map((r) => [r.slug, r.url!]));
     const { destinationUrl, metaAdStatus, metaDailyBudgetUsd } = CAMPAIGN_CONFIG;
@@ -151,27 +147,23 @@ async function main() {
     await runRepository.completeStep(runId, 'post', { metaResults });
     await runRepository.setStatus(runId, finalStatus);
 
-    console.log('\n══════════════════════════════════════════');
-    console.log('  Mock Run Complete');
-    console.log('══════════════════════════════════════════');
-    console.log(`  ✓ Meta Ads : ${metaOk.length}/${metaResults.length} (status: ${metaAdStatus})`);
-    metaOk.forEach((r) => console.log(`    ${r.slug} → adId: ${r.adId}`));
-    if (metaFail.length > 0) {
-      console.log('  ✗ Failed:');
-      metaFail.forEach((r) => console.log(`    - ${r.slug}: ${r.error}`));
-    }
-    console.log('══════════════════════════════════════════\n');
+    logger.info('[MOCK] Run complete', {
+      metaAds: `${metaOk.length}/${metaResults.length}`,
+      adStatus: metaAdStatus,
+      succeeded: metaOk.map((r) => ({ slug: r.slug, adId: r.adId })),
+      failed: metaFail.map((r) => ({ slug: r.slug, error: r.error })),
+    });
 
     await mongoose.disconnect();
     return;
   }
 
   // ── Step 1: Analyze brand ─────────────────────────────────────────────────
-  console.log('── Step 1: Analyze Brand ──────────────────');
+  logger.info('[RUN] Step 1: Analyze Brand');
   let brand: BrandAnalysis;
 
   if (doc.steps.analyze.status === 'DONE' && doc.brandAnalysis) {
-    console.log('  [SKIP] Already done — loading from DB\n');
+    logger.info('[RUN] Step 1: skipped — loading from DB');
     brand = doc.brandAnalysis as BrandAnalysis;
   } else {
     await runRepository.startStep(runId, 'analyze');
@@ -180,8 +172,7 @@ async function main() {
       brand = await analyzeBrand(url, numAds);
       await runRepository.completeStep(runId, 'analyze', { brandAnalysis: brand });
       fs.writeFileSync(path.join(analysisDir, 'brand-analysis.json'), JSON.stringify(brand, null, 2));
-      console.log(`\n  Saved → outputs/analysis/brand-analysis.json`);
-      console.log(`  Screenshots captured: ${brand.screenshotUrls.length}`);
+      logger.info('[RUN] Step 1: done', { screenshots: brand.screenshotUrls.length });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await runRepository.failStep(runId, 'analyze', message);
@@ -191,11 +182,11 @@ async function main() {
   }
 
   // ── Step 2: Build ad concepts ─────────────────────────────────────────────
-  console.log('\n── Step 2: Build Ad Concepts ──────────────');
+  logger.info('[RUN] Step 2: Build Ad Concepts');
   let concepts: AdConcept[];
 
   if (doc.steps.build.status === 'DONE' && doc.adConcepts) {
-    console.log('  [SKIP] Already done — loading from DB\n');
+    logger.info('[RUN] Step 2: skipped — loading from DB');
     concepts = doc.adConcepts as AdConcept[];
   } else {
     await runRepository.startStep(runId, 'build');
@@ -204,7 +195,7 @@ async function main() {
       concepts = await buildAdConcepts(brand, adStyle);
       await runRepository.completeStep(runId, 'build', { adConcepts: concepts });
       fs.writeFileSync(path.join(analysisDir, 'ad-concepts.json'), JSON.stringify(concepts, null, 2));
-      console.log(`\n  Saved → outputs/analysis/ad-concepts.json`);
+      logger.info('[RUN] Step 2: done', { concepts: concepts.length });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await runRepository.failStep(runId, 'build', message);
@@ -214,11 +205,11 @@ async function main() {
   }
 
   // ── Step 3: Generate images ───────────────────────────────────────────────
-  console.log('\n── Step 3: Generate Images ────────────────');
+  logger.info('[RUN] Step 3: Generate Images');
   let results: GenerationResult[];
 
   if (doc.steps.generate.status === 'DONE') {
-    console.log('  [SKIP] Already done — loading from DB\n');
+    logger.info('[RUN] Step 3: skipped — loading from DB');
     results = doc.imageResults.map((r) => ({
       slug: r.slug,
       success: !!r.url,
@@ -235,7 +226,7 @@ async function main() {
     const toGenerate = concepts.filter((c) => !completedSlugs.has(c.slug));
 
     if (completedSlugs.size > 0) {
-      console.log(`  [RESUME] ${completedSlugs.size} already done, ${toGenerate.length} remaining\n`);
+      logger.info('[RUN] Step 3: resuming', { done: completedSlugs.size, remaining: toGenerate.length });
     }
 
     let newResults: GenerationResult[] = [];
@@ -265,15 +256,12 @@ async function main() {
   const failed = results.filter((r) => !r.success);
   const editMode = results.filter((r) => r.usedEdit).length;
 
-  console.log('\n══════════════════════════════════════════');
-  console.log('  Images Generated');
-  console.log('══════════════════════════════════════════');
-  console.log(`  ✓ Generated : ${succeeded.length}/${results.length} (edit mode: ${editMode})`);
-  succeeded.forEach((r) => console.log(`    ${r.slug}\n    → ${r.url}\n`));
-  if (failed.length > 0) {
-    console.log(`  ✗ Failed:`);
-    failed.forEach((r) => console.log(`    - ${r.slug}: ${r.error}`));
-  }
+  logger.info('[RUN] Images generated', {
+    generated: `${succeeded.length}/${results.length}`,
+    editMode,
+    succeeded: succeeded.map((r) => ({ slug: r.slug, url: r.url })),
+    failed: failed.map((r) => ({ slug: r.slug, error: r.error })),
+  });
 
   // ── Write output JSON ─────────────────────────────────────────────────────
   const conceptMap = new Map(concepts.map((c) => [c.slug, c]));
@@ -290,25 +278,22 @@ async function main() {
   };
   const infoPath = path.join(resultsDir, `${runId}.json`);
   fs.writeFileSync(infoPath, JSON.stringify(outputData, null, 2));
-  console.log(`\n  Saved → outputs/results/${runId}.json`);
+  logger.info('[RUN] Results saved', { path: `outputs/results/${runId}.json` });
 
   // ── Set AWAITING_REVIEW ───────────────────────────────────────────────────
   await runRepository.setStatus(runId, 'AWAITING_REVIEW');
 
-  console.log('\n══════════════════════════════════════════');
-  console.log('  Ready for Review');
-  console.log('══════════════════════════════════════════');
-  console.log(`  runId  : ${runId}`);
-  console.log(`  GET    : /api/brand-ads/runs/${runId}`);
-  console.log(`  APPROVE: POST /api/brand-ads/runs/${runId}/approve`);
-  console.log(`           body: { "approvedSlugs": ["slug-1", "slug-2", ...] }`);
-  console.log('══════════════════════════════════════════\n');
+  logger.info('[RUN] Ready for review', {
+    runId,
+    reviewUrl: `/api/brand-ads/runs/${runId}`,
+    approveUrl: `POST /api/brand-ads/runs/${runId}/approve`,
+  });
 
   await mongoose.disconnect();
 }
 
 main().catch(async (err) => {
-  console.error('\n[FATAL]', err);
+  logger.error('[FATAL]', { err });
   await mongoose.disconnect().catch(() => {});
   process.exit(1);
 });

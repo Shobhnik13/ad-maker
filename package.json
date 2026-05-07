@@ -15,7 +15,8 @@
     "clean": "rm -rf dist",
     "prebuild": "npm run clean",
     "brand-ads": "ts-node src/pipelines/brand-ads/run.ts",
-    "debug-meta": "ts-node src/pipelines/brand-ads/debug-meta.ts"
+    "debug-meta": "ts-node src/pipelines/brand-ads/debug-meta.ts",
+    "post-selected": "ts-node src/pipelines/brand-ads/post-selected.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1037.0",

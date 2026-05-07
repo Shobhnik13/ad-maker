@@ -1,0 +1,112 @@
+{
+  "name": "Money Printer",
+  "founderOrSubtitle": "by Roger",
+  "tagline": "Paste your website. Print money.",
+  "primaryColor": "#4A90E2",
+  "productDescription": "Money Printer automates lead generation by analyzing job posts and hiring signals, sending personalized outreach via email and LinkedIn, and connecting prospects through a parallel dialer. It is designed for companies relying on digital outreach for sales.",
+  "topUSPs": [
+    "Automates lead identification from job posts",
+    "Personalized email and LinkedIn sequences",
+    "Parallel dialer connects live prospects",
+    "Zero setup required",
+    "AI-powered research reports",
+    "Tracks competitor followers"
+  ],
+  "ctaVerb": "Print",
+  "productCategory": "B2B outreach automation",
+  "adAngles": [
+    {
+      "industry": "SaaS startups scaling sales teams",
+      "badgeText": "FOR SAAS SALES TEAMS",
+      "imageType": "pain_point",
+      "buyingSignal": "Hiring multiple account executives",
+      "painPoint": "Manual lead generation is time-consuming and inefficient.",
+      "desiredOutcome": "Effortless scaling of sales outreach and significant pipeline growth.",
+      "supportingData": "$2.1M pipeline generated with Cascade GTM"
+    },
+    {
+      "industry": "B2B marketing agencies",
+      "badgeText": "FOR MARKETING AGENCIES",
+      "imageType": "outcome",
+      "buyingSignal": "Launching a new client campaign",
+      "painPoint": "Struggling to quickly identify and reach out to potential leads for new campaigns.",
+      "desiredOutcome": "Seamless integration of outreach efforts into new campaign launches, maximizing client impact.",
+      "supportingData": "34% open rate vs 8% average with Frontline AI"
+    },
+    {
+      "industry": "Enterprise software vendors",
+      "badgeText": "FOR ENTERPRISE SOFTWARE",
+      "imageType": "feature_highlight",
+      "buyingSignal": "Releasing a major software update",
+      "painPoint": "Difficulty in engaging potential buyers during major software updates.",
+      "desiredOutcome": "Efficiently engage and convert prospects during product updates.",
+      "supportingData": "3 channels: email, LinkedIn, and phone"
+    },
+    {
+      "industry": "Fintech companies expanding services",
+      "badgeText": "FOR FINTECH EXPANSION",
+      "imageType": "competitor_swap",
+      "buyingSignal": "Announcing new financial products",
+      "painPoint": "Missing out on potential leads when launching new financial products.",
+      "desiredOutcome": "Full pipeline of interested prospects ready at launch.",
+      "supportingData": "Up to 3,600 sequences with Scale plan"
+    },
+    {
+      "industry": "Cybersecurity firms",
+      "badgeText": "FOR CYBERSECURITY FIRMS",
+      "imageType": "pain_point",
+      "buyingSignal": "Participating in industry trade shows",
+      "painPoint": "Limited bandwidth to manually follow up with leads post-trade show.",
+      "desiredOutcome": "Automated follow-up with trade show leads, increasing conversion rates.",
+      "supportingData": "AutoFind up to 1,200 leads/mo"
+    },
+    {
+      "industry": "E-commerce platforms",
+      "badgeText": "FOR E-COMMERCE PLATFORMS",
+      "imageType": "outcome",
+      "buyingSignal": "Increasing online ad spend",
+      "painPoint": "High ad spend with inadequate lead conversion.",
+      "desiredOutcome": "Increased conversion and ROI from ad spend through targeted outreach.",
+      "supportingData": "Used by 500+ teams"
+    },
+    {
+      "industry": "Healthcare technology providers",
+      "badgeText": "FOR HEALTH TECH",
+      "imageType": "social_proof",
+      "buyingSignal": "Integrating new health data standards",
+      "painPoint": "Challenges in reaching out to decision-makers in healthcare organizations.",
+      "desiredOutcome": "Expedited connections with healthcare decision-makers.",
+      "supportingData": "14 decision makers mapped with Outpost HQ"
+    },
+    {
+      "industry": "Digital marketing tools",
+      "badgeText": "FOR MARKETING TOOLS",
+      "imageType": "feature_highlight",
+      "buyingSignal": "Enhancing analytics capabilities",
+      "painPoint": "Difficulty in showcasing new analytics features to potential users.",
+      "desiredOutcome": "Effective communication of new features to a broad audience.",
+      "supportingData": "Personalized outreach with AI personalization"
+    },
+    {
+      "industry": "Remote work solutions",
+      "badgeText": "FOR REMOTE SOLUTIONS",
+      "imageType": "competitor_swap",
+      "buyingSignal": "Expanding remote workforce",
+      "painPoint": "Inefficient outreach to remote work leads.",
+      "desiredOutcome": "Streamlined lead generation for remote work solutions.",
+      "supportingData": "7-day free trial with all plans"
+    },
+    {
+      "industry": "Online education platforms",
+      "badgeText": "FOR ONLINE EDUCATION",
+      "imageType": "pain_point",
+      "buyingSignal": "Launching new courses",
+      "painPoint": "Low enrollment rates in new courses due to ineffective outreach.",
+      "desiredOutcome": "Higher enrollment rates through targeted outreach.",
+      "supportingData": "AutoFind up to 375 leads/mo"
+    }
+  ],
+  "screenshotUrls": [
+    "https://storage.googleapis.com/firecrawl-scrape-media/screenshot-9c7be506-bc5b-4fa9-8cac-1d1773ee7564.png?GoogleAccessId=scrape-bucket-accessor%40firecrawl.iam.gserviceaccount.com&Expires=1778564109&Signature=quXJ52we5hmGeX17dtQ9aym2f4hHgg7fRDt85%2BQMOk4MTZZ5rEGXP1DJ62TiJxjpcbKAZevgzhRV5qGG%2FGwbWz1oMbhcaRK9nHpSkYUUD4kU45%2FcMM8t7Y%2BIg62cReBxJxbWHd6EL01p1m1mZ0RmBoSTLVOQTvXM3RCaCYfVEzywUsC1gS3D6psoVPEcCW62o%2BItLfr5efI0H7%2FkxbbP7fvRWiQs1Q%2Fz%2FnqnfVR5hY4CIjzYP8LgfiIyBAPup%2B8T4PFf81jTYwWasq3Fr2qhTOv9qo5p52KnscjZL6zdi0iJ45Ls%2FgnvF3D3u0%2FBWlpc2h2t4l3obu2iYnVMk%2FL4hw%3D%3D"
+  ]
+}

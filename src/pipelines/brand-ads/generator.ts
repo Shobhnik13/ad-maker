@@ -13,6 +13,7 @@
 import OpenAI, { toFile } from 'openai';
 import { config } from '../../config/index';
 import { withRetry } from '../../utils/retry';
+import { logger } from '../../config/logger';
 import { saveImage } from '../../services/storage/storage.service';
 import type { AdConcept } from './prompt-builder';
 
@@ -68,7 +69,7 @@ async function generateOne(
           attempts: 2,
           initialDelayMs: 1000,
           onRetry: (attempt, err) =>
-            console.warn(`[GENERATE] Screenshot download retry ${attempt}: ${String(err).slice(0, 80)}`),
+            logger.warn('[GENERATE] Screenshot download retry', { attempt, err: String(err).slice(0, 80) }),
         },
       );
       const ext = contentType.includes('jpeg') ? 'jpg' : 'png';
@@ -88,7 +89,7 @@ async function generateOne(
           attempts: 3,
           initialDelayMs: 10000,
           onRetry: (attempt, err) =>
-            console.warn(`[GENERATE] images.edit retry ${attempt} for ${concept.slug}: ${String(err).slice(0, 80)}`),
+            logger.warn('[GENERATE] images.edit retry', { attempt, slug: concept.slug, err: String(err).slice(0, 80) }),
         },
       );
       responseData = raw?.data?.[0];
@@ -107,7 +108,7 @@ async function generateOne(
           attempts: 3,
           initialDelayMs: 10000,
           onRetry: (attempt, err) =>
-            console.warn(`[GENERATE] images.generate retry ${attempt} for ${concept.slug}: ${String(err).slice(0, 80)}`),
+            logger.warn('[GENERATE] images.generate retry', { attempt, slug: concept.slug, err: String(err).slice(0, 80) }),
         },
       );
       responseData = raw?.data?.[0];
@@ -136,9 +137,7 @@ export async function generateAds(
   const results: GenerationResult[] = [];
   const mode = screenshotUrls.length > 0 ? 'images.edit (screenshot source)' : 'images.generate';
 
-  console.log(`\n[GENERATE] ${concepts.length} ads → storage service`);
-  console.log(`[GENERATE] Mode: ${mode}`);
-  console.log(`[GENERATE] Batch size: ${batchSize}\n`);
+  logger.info('[GENERATE] Starting', { count: concepts.length, mode, batchSize });
 
   for (let i = 0; i < concepts.length; i += batchSize) {
     const batch = concepts.slice(i, i + batchSize);
@@ -146,13 +145,13 @@ export async function generateAds(
     const batchResults = await Promise.all(
       batch.map(async (concept, j) => {
         const index = i + j + 1;
-        console.log(`  [${index}/${concepts.length}] ${concept.slug}...`);
+        logger.info('[GENERATE] Generating', { index, total: concepts.length, slug: concept.slug });
         const result = await generateOne(openai, concept, screenshotUrls);
 
         if (result.success) {
-          console.log(`  [${index}/${concepts.length}] ✓ ${result.url}`);
+          logger.info('[GENERATE] Done', { index, total: concepts.length, slug: result.slug, url: result.url });
         } else {
-          console.error(`  [${index}/${concepts.length}] ✗ ${result.error}`);
+          logger.error('[GENERATE] Failed', { index, total: concepts.length, slug: result.slug, error: result.error });
         }
 
         if (onResult) await onResult(result);

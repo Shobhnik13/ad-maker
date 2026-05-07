@@ -20,7 +20,7 @@ export const CAMPAIGN_CONFIG = {
   url: 'https://moneyprinterhq.com',
 
   // How many ads to generate (pipeline discovers this many industry angles)
-  numAds: 20,
+  numAds: 10,
 
   // ── Meta posting ─────────────────────────────────────────────────────────────
   // Used by POST /api/brand-ads/runs/:runId/approve when you approve images.
